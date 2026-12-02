@@ -71,6 +71,14 @@ input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-c
 .link{border:0;background:none;color:var(--blue);font-weight:600;padding:10px 0;font-size:15px}
 .req{border-radius:10px;padding:9px 12px;margin:10px 0 0;font-size:14px;background:#eef4ff;border:1.5px solid #bcd0f7}
 select.need{border:2px solid var(--blue);background:#f7f9ff;color:var(--navy);font-weight:600}
+.busy{display:flex;gap:14px;align-items:center;border:1.5px solid #bcd0f7;background:#eef4ff;border-radius:12px;padding:14px}
+.busy img{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none;border:1px solid var(--line)}
+.busy b{display:flex;align-items:center;gap:10px;color:var(--navy);font-size:16px}
+.busy span{display:block;font-size:13.5px;color:var(--mute);margin-top:2px}
+.busy .secs{font-variant-numeric:tabular-nums}
+.spin{width:20px;height:20px;border-radius:50%;border:3px solid #c8d6f5;border-top-color:var(--blue);flex:none;display:inline-block!important;margin:0!important;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 .pick{border:1.5px dashed #b9c2d6;border-radius:12px;padding:16px;text-align:center;color:var(--mute);font-size:15px;margin:0}
 .req small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
 #status{font-size:14px;margin:10px 0 0;color:var(--mute);min-height:0}
@@ -404,7 +412,7 @@ function chart(M, W, H, exp) {
     o += `<text x="${W-pad}" y="${y + hs}" font-size="${hs}" font-weight="600" text-anchor="end">${esc(M.p.unit)}</text><text x="${W-pad}" y="${y + hs*2.35}" font-size="${hs}" fill="${MUTE}" text-anchor="end">${esc(M.p.sub)}</text>`;
     y += hs * 2.35 + fs * 1.9;
   } else y += fs * 0.4;
-  const tf = fs * (small ? 1.12 : 1.28), title = (S.f.ctitle || M.p.title || `${M.y1l}${twoAx ? ' and ' + M.y2l : ''} vs ${M.xl}`) + (M.t.name && M.t.name !== 'Results' ? ` (${M.t.name})` : '');
+  const tf = fs * (small ? 1.12 : 1.28), title = (S.f.ctitle || M.p.title || `${M.y1l}${twoAx ? ' and ' + M.y2l : ''} vs ${M.xl}`) + (M.t.name && M.t.name !== 'Results' ? ` (${M.t.name.trim().replace(/\s+/g, ' ')})` : '');
   const tl = wrapText(title, Math.floor((W - 2*pad) / (tf * 0.56))).slice(0, 3);
   tl.forEach((l, i) => o += `<text x="${W/2}" y="${y + tf*(0.85 + i*1.25)}" text-anchor="middle" font-size="${tf}" font-weight="700">${esc(l)}</text>`);
   y += tf * (0.85 + (tl.length - 1) * 1.25) + fs * 1.5;
@@ -483,7 +491,9 @@ document.addEventListener('touchcancel', () => { sw = null; }, {passive: true});
 
 /* results card */
 $('preset').innerHTML = '<option value="" disabled>Select your assessment…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+let busy = null;   // {t0, timer} while a photo is being read
 function renderCapture() {
+  if (busy) { $('capture').innerHTML = `<div class="busy" role="status" aria-live="polite">${shotURL ? `<img src="${shotURL}" alt="">` : ''}<div><b><span class="spin" aria-hidden="true"></span>Reading your table…</b><span id="busyMsg">This usually takes a few seconds.</span><span class="secs" id="busySecs">0 s</span></div></div>`; return; }
   if (!S.chosen) { $('capture').innerHTML = `<p class="pick">Select your assessment above to add your results.</p>${coarse ? '' : `<div class="acts"><button class="btn ghost" id="getBtn">${ICON.phone}Get from phone</button></div>`}`; return; }
   const big = !hasData() && !S.entered;
   if (big) $('capture').innerHTML = coarse
@@ -527,7 +537,7 @@ function go(tab, dir) { const pn = tab === 'graph' ? $('paneGraph') : $('paneRes
   document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === tab)); renderBar(); window.scrollTo(0, 0); draw(); }
 
 /* reading tables */
-function setStatus(t, err) { $('status').textContent = t; $('status').className = err ? 'err' : ''; }
+function setStatus(t, err) { const bm = busy && document.getElementById('busyMsg'); if (bm && !err && t) { bm.textContent = t.replace(/^Reading your table…\s*/, '') || 'This usually takes a few seconds.'; return; } $('status').textContent = t; $('status').className = err ? 'err' : ''; }
 function guessRoles(hs) { const p = preset(), n = s => String(s).toLowerCase().replace(/[^a-z0-9%]/g,'');
   if (hs.length === p.cols.length && p.id !== 'custom') return p.cols.map(c => c[1]);
   const r = hs.map((h,i) => { const pc = p.cols.find(c => n(c[0]) && n(h) && (n(h).includes(n(c[0])) || n(c[0]).includes(n(h)))); if (pc) return pc[1];
@@ -588,8 +598,13 @@ async function shrink(file) { const bmp = await createImageBitmap(file), s = Mat
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 function needPick() { if (S.chosen) return false; toast('Select your assessment first.'); go('res'); $('preset').focus(); return true; }
 async function readImage(file) {
-  if (needPick()) return;
+  if (needPick() || busy) return;
   if (shotURL) URL.revokeObjectURL(shotURL); shotURL = URL.createObjectURL(file);
+  busy = {t0: Date.now()}; renderCapture(); $('status').textContent = '';
+  busy.timer = setInterval(() => { const s = document.getElementById('busySecs'); if (s) s.textContent = Math.round((Date.now() - busy.t0) / 1000) + ' s'; }, 1000);
+  try { await readImage0(file); } finally { clearInterval(busy.timer); busy = null; renderCapture(); }
+}
+async function readImage0(file) {
   setStatus('Reading your table…'); let img;
   try { img = await shrink(file); } catch(e) { return setStatus('That file is not a picture this browser can open.', true); }
   const p = preset();
