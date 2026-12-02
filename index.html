@@ -42,6 +42,10 @@ label,.lab{display:block;font-size:12.5px;font-weight:600;color:var(--mute);marg
 input[type=text],input:not([type]),select{width:100%;border:1px solid #c5ccd9;border-radius:9px;padding:10px 11px;background:#fff;font-size:16px;min-height:44px}
 input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
 .hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.labrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.labrow label{margin-bottom:4px}
+.link.sm{font-size:13px;padding:10px 0 4px;white-space:nowrap}
+@media(max-width:520px){.grid2.who{grid-template-columns:minmax(0,1fr);gap:0}}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
 .btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;background:var(--blue);color:#fff;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -59,6 +63,11 @@ input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-c
 .drop span{display:block;font-size:13.5px;color:var(--mute);margin-top:4px}
 .drop.over{background:#e6edff}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.acts.trio .btn{padding:10px 6px;font-size:14.5px;white-space:nowrap;gap:6px}
+.acts.trio .btn svg{width:18px;height:18px}
+@media(min-width:960px) and (max-width:1200px){.acts.trio .btn{font-size:14px}.acts.trio .btn svg{display:none}}
+@media(max-width:420px){.acts.trio .btn svg{display:none}}
 .link{border:0;background:none;color:var(--blue);font-weight:600;padding:10px 0;font-size:15px}
 .req{border-radius:10px;padding:9px 12px;margin:10px 0 0;font-size:14px;background:#eef4ff;border:1.5px solid #bcd0f7}
 .req small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
@@ -174,9 +183,9 @@ details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
       <h2>Assessment</h2>
       <select id="preset" aria-label="Assessment"></select>
       <div class="req" id="req"></div>
-      <div class="grid2">
+      <div class="grid2 who">
         <div><label for="sname">Your name</label><input id="sname" autocomplete="name" placeholder="SURNAME, First name"></div>
-        <div><label for="sid">Student ID</label><input id="sid" placeholder="EIMST…"></div>
+        <div><div class="labrow"><label for="sid" id="idLab">Student ID</label><button class="link sm" id="idSwap" type="button">Don’t know it?</button></div><input id="sid" autocomplete="off" placeholder="As on your student card"><select id="squal" class="hide" aria-labelledby="idLab"></select></div>
       </div>
     </div>
     <div class="card">
@@ -256,6 +265,16 @@ const num = v => { const m = String(v ?? '').replace(/,(?=\d{3}\b)/g,'').replace
 const coarse = matchMedia('(pointer:coarse)').matches;
 const ROLES = [['x','X axis'],['y1','Left'],['y2','Right'],['no','Hide']];
 const FIELDS = ['ctitle','xl','y1l','y2l','pmin','pmax','pstep'];
+const QUALS = [['UEE31225','Certificate III in Instrumentation and Control','UEE31225 Cert III (current)'],
+  ['UEE31220','Certificate III in Instrumentation and Control','UEE31220 Cert III (older)'],
+  ['UEE42220','Certificate IV in Instrumentation and Control','UEE42220 Cert IV'],
+  ['UEE51020','Diploma of Instrumentation and Control Engineering','UEE51020 Diploma']];
+let idMode = 'id';
+const ident = () => { if (idMode === 'qual') { const q = QUALS.find(x => x[0] === $('squal').value); return q ? q[0] + ' ' + q[1] : ''; } return $('sid').value.trim(); };
+function setIdMode(m) { idMode = m; const q = m === 'qual';
+  $('sid').classList.toggle('hide', q); $('squal').classList.toggle('hide', !q);
+  $('idLab').textContent = q ? 'Qualification' : 'Student ID'; $('idLab').htmlFor = q ? 'squal' : 'sid';
+  $('idSwap').textContent = q ? 'Type ID instead' : 'Don’t know it?'; draw(); }
 const ICON = {
  cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>',
  img:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>',
@@ -369,7 +388,7 @@ function wrapText(s, max) { const L = ['']; String(s).split(' ').forEach(w => { 
 function chart(M, W, H, exp) {
   const fs = exp ? 23 : Math.max(11.5, Math.min(14.5, W / 46)), small = !exp && W < 520, pad = exp ? 70 : Math.max(16, W * 0.045);
   const C1 = ['#e8711a','#a8470a'], C2 = ['#0b4f4a','#2a8c82'], C1d = '#f0a25e', C2d = '#6fb5aa', INK = '#1c2230', MUTE = '#5b6577';
-  const twoAx = !!(M.sec && M.s2.length), name = $('sname').value.trim(), sid = $('sid').value.trim();
+  const twoAx = !!(M.sec && M.s2.length), name = $('sname').value.trim(), sid = ident();
   let i1 = 0, i2 = 0;
   const series = M.ser.filter(s => s.ax === 'y1' || twoAx).map(s => ({...s, col: s.ax === 'y1' ? (s.dash ? C1d : C1[i1++ % 2]) : (s.dash ? C2d : C2[i2++ % 2])}));
   const empty = !series.some(s => !s.dash || s.ax === 'y2');
@@ -443,7 +462,7 @@ function renderCapture() {
   const big = !hasData() && !S.entered;
   if (big) $('capture').innerHTML = coarse
     ? `<button class="btn block cam" id="camBtn">${ICON.cam}Take a photo of your results table</button><p class="hint">Hold the phone flat over the sheet so the whole table is in the picture.</p><div class="grid2" style="margin-top:12px"><button class="btn ghost" id="pickBtn">${ICON.img}Screenshot</button><button class="btn ghost" id="typeBtn">Type it in</button></div>`
-    : `<div class="drop" id="drop" tabindex="0" role="button"><b>Drop a photo or screenshot of your table here</b><span>or press Ctrl+V to paste one. A table copied from AssessApp or Excel pastes too.</span></div><div class="acts"><button class="btn ghost" id="pickBtn">${ICON.img}Choose an image</button><button class="btn ghost" id="typeBtn">Type the numbers in</button><button class="btn ghost" id="getBtn">${ICON.phone}Get from phone</button></div>`;
+    : `<div class="drop" id="drop" tabindex="0" role="button"><b>Drop a photo or screenshot of your table here</b><span>or press Ctrl+V to paste one. A table copied from AssessApp or Excel pastes too.</span></div><div class="acts trio"><button class="btn ghost" id="pickBtn">${ICON.img}Choose image</button><button class="btn ghost" id="typeBtn">Type numbers</button><button class="btn ghost" id="getBtn">${ICON.phone}Get from phone</button></div>`;
   else $('capture').innerHTML = `<div class="shot">${shotURL ? `<img src="${shotURL}" alt="Your photo">` : ''}<div class="acts" style="margin:0">${coarse ? `<button class="btn ghost small" id="camBtn">${ICON.cam}Retake photo</button>` : ''}<button class="btn ghost small" id="pickBtn">${ICON.img}${coarse ? 'Screenshot' : 'Read another image'}</button>${coarse ? '' : `<button class="btn ghost small" id="getBtn">${ICON.phone}Get from phone</button>`}</div></div>${coarse ? '' : '<p class="hint">You can also paste a screenshot or a copied table with Ctrl+V.</p>'}`;
 }
 function renderTable() {
@@ -649,6 +668,9 @@ area.addEventListener('change', e => { const d = e.target.dataset; if (!d.r) ret
 $('preset').onchange = e => { snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = keep.entered; shotURL = ''; renderAll(); toast('Assessment changed', true); };
 FIELDS.forEach(k => { $(k).addEventListener('focus', () => pend = JSON.stringify(S)); $(k).addEventListener('input', () => { if (pend) { H.push(pend); F = []; pend = null; updUndo(); } S.f = S.f || {}; S.f[k] = $(k).value; draw(); }); });
 ['sname','sid'].forEach(k => $(k).addEventListener('input', draw));
+$('squal').innerHTML = '<option value="">Choose your qualification</option>' + QUALS.map(q => `<option value="${q[0]}">${esc(q[2])}</option>`).join('');
+$('squal').addEventListener('change', draw);
+$('idSwap').onclick = () => { setIdMode(idMode === 'id' ? 'qual' : 'id'); (idMode === 'qual' ? $('squal') : $('sid')).focus(); };
 $('ideal').onchange = () => { snap(); S.ideal = $('ideal').checked; draw(); };
 
 /* export */
@@ -666,7 +688,7 @@ async function sendToLaptop() {
   if (!OCR_API) return shareImg();
   const btn = $('sendBtn'); if (btn) btn.disabled = true;
   try {
-    const data = JSON.stringify({v:1, S, name:$('sname').value, sid:$('sid').value});
+    const data = JSON.stringify({v:1, S, name:$('sname').value, sid:$('sid').value, idMode, qual:$('squal').value});
     const j = await (await fetch(OCR_API, {method:'POST', body: JSON.stringify({action:'put', data})})).json();
     if (!j.ok) throw new Error(j.error || 'failed');
     const canShare = !!(navigator.canShare && window.File && navigator.canShare({files:[new File([''], 'g.png', {type:'image/png'})]}));
@@ -699,7 +721,7 @@ function getFromPhone() {
         const d = JSON.parse(j.data), n = d && d.S;
         if (!n || !P.some(q => q.id === n.preset) || !Array.isArray(n.tables) || !n.tables.length || !n.tables.every(t => Array.isArray(t.headers) && Array.isArray(t.roles) && Array.isArray(t.rows))) throw new Error('bad');
         snap(); S = {v:4, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, entered:true};
-        $('sname').value = String(d.name || '').slice(0, 80); $('sid').value = String(d.sid || '').slice(0, 30);
+        $('sname').value = String(d.name || '').slice(0, 80); $('sid').value = String(d.sid || '').slice(0, 30); $('squal').value = QUALS.some(q => q[0] === d.qual) ? d.qual : ''; setIdMode(d.idMode === 'qual' ? 'qual' : 'id');
         closeSheet(); renderAll(); toast('Graph received from your phone.', true);
       } catch(e) { msg.textContent = 'Couldn’t read that graph. Send it again from your phone.'; ok.disabled = false; } };
     ok.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; });
