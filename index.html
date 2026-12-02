@@ -164,7 +164,9 @@ details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
 @media(max-width:959px){.pane{display:none}body[data-tab=res] #paneRes,body[data-tab=graph] #paneGraph{display:block}}
 @media(max-width:520px){.grid3.labs{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.hn{font-size:12px;padding:4px 2px 2px}th select{font-size:12.5px!important}}
-@media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,8px)}}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,8px)}}
+ .pane.in-l{animation:inL .22s ease-out}.pane.in-r{animation:inR .22s ease-out}
+ @keyframes inL{from{opacity:.3;transform:translateX(40px)}}@keyframes inR{from{opacity:.3;transform:translateX(-40px)}}}
 </style>
 </head>
 <body data-tab="res">
@@ -455,6 +457,27 @@ function draw() {
 }
 const ro = new ResizeObserver(() => draw()); ro.observe(svgEl);
 
+/* phones: swipe left on Results → Graph, swipe right on Graph → Results */
+let sw = null;
+document.addEventListener('touchstart', e => {
+  sw = null;
+  if (innerWidth >= 960 || e.touches.length !== 1 || $('modal')) return;
+  const t = e.touches[0];
+  if (t.clientX < 24 || t.clientX > innerWidth - 24) return;            // leave the phone's edge-swipe (back) gesture alone
+  const sc = e.target.closest && e.target.closest('.scroll');
+  if (sc && sc.scrollWidth > sc.clientWidth + 2) return;                 // a wide table scrolls sideways instead
+  if (e.target.closest && e.target.closest('input,select,textarea,.seg')) return;
+  sw = {x: t.clientX, y: t.clientY, t: Date.now()};
+}, {passive: true});
+document.addEventListener('touchend', e => {
+  if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, dt = Date.now() - sw.t; sw = null;
+  if (dt > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+  const tab = document.body.dataset.tab;
+  if (dx < 0 && tab === 'res') go('graph', 'left');
+  else if (dx > 0 && tab === 'graph') go('res', 'right');
+}, {passive: true});
+document.addEventListener('touchcancel', () => { sw = null; }, {passive: true});
+
 /* results card */
 $('preset').innerHTML = P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
 function renderCapture() {
@@ -493,7 +516,9 @@ function renderAll() {
   $('ideal').checked = S.ideal ?? p.ideal;
   renderCapture(); renderTable(); renderCtl(); renderBar(); updUndo(); draw();
 }
-function go(tab) { document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === tab)); renderBar(); window.scrollTo(0, 0); draw(); }
+function go(tab, dir) { const pn = tab === 'graph' ? $('paneGraph') : $('paneRes');
+  if (dir) { pn.classList.remove('in-l', 'in-r'); void pn.offsetWidth; pn.classList.add(dir === 'left' ? 'in-l' : 'in-r'); pn.addEventListener('animationend', () => pn.classList.remove('in-l', 'in-r'), {once:true}); }
+  document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === tab)); renderBar(); window.scrollTo(0, 0); draw(); }
 
 /* reading tables */
 function setStatus(t, err) { $('status').textContent = t; $('status').className = err ? 'err' : ''; }
