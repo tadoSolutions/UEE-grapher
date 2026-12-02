@@ -1,6 +1,6 @@
 # EIM Results Grapher
 
-Live page: https://tadosolutions.github.io/results-grapher/
+Live page: https://tadosolutions.github.io/UEE-grapher/
 
 Students photograph (or paste, or type) their practical results table and download the graph their
 assessment asks for: % of range on the x axis, mA on the left axis and the process value (Pa, cm, mV)

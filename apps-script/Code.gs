@@ -1,6 +1,6 @@
 /**
  * EIM Results Grapher – photo reader.
- * The page (https://tadosolutions.github.io/results-grapher/) posts a photo of a results table;
+ * The page (https://tadosolutions.github.io/UEE-grapher/) posts a photo of a results table;
  * this reads it with Gemini and returns the tables as JSON. Nothing is stored.
  * It also passes a graph from a student's phone to their laptop: the phone sends its table data ('put') and gets a
  * 5-character code; the laptop sends the code ('get'). The data sits in the script cache for 20 minutes only.

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b2f6e">
-<meta name="apple-mobile-web-app-title" content="Results Grapher">
+<meta name="apple-mobile-web-app-title" content="EIM Grapher">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Results Grapher</title>
+<title>EIM Results Grapher</title>
 <style>
 /* VOICE work: an EIM workshop tool, same family as the Digital JSEA app
    IDEA the results sheet on a clipboard at the rig, turned into a clean calibration graph
@@ -173,7 +173,7 @@ details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
 </head>
 <body data-tab="res">
 <header class="top"><div class="row">
-  <div class="t"><b>Results Grapher</b><span id="sub">EIM instrumentation practicals</span></div>
+  <div class="t"><b>EIM Results Grapher</b><span id="sub">EIM instrumentation practicals</span></div>
   <button class="ib" id="undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button class="ib" id="redo" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
 </div></header>
@@ -715,7 +715,7 @@ async function download() { if (needPick()) return; const b = await png(), f = f
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f; document.body.appendChild(a); a.click(); a.remove(); toast('Graph downloaded'); }
 /* Phone → laptop: the phone sends its tables and settings (not the picture) to the Apps Script cache for 20 minutes
    and shows a 5-character code; the laptop types the code and draws the same graph. */
-const SITE = 'tadosolutions.github.io/results-grapher';
+const SITE = 'tadosolutions.github.io/UEE-grapher';
 async function sendToLaptop() {
   if (!hasData()) return toast('Add your readings first.');
   if (!OCR_API) return shareImg();
@@ -726,7 +726,7 @@ async function sendToLaptop() {
     if (!j.ok) throw new Error(j.error || 'failed');
     const canShare = !!(navigator.canShare && window.File && navigator.canShare({files:[new File([''], 'g.png', {type:'image/png'})]}));
     sheet(s => { s.innerHTML = `<h2>Send to your laptop</h2><p class="hint" style="font-size:15px;margin:0 0 4px">On your laptop:</p>
-      <ol style="margin:0 0 12px 20px;padding:0;font-size:15.5px;line-height:1.5"><li>Open <b style="white-space:nowrap">tadosolutions.github.io/</b><wbr><b style="white-space:nowrap">results-grapher</b></li><li>Click <b>Get from phone</b> and type this code:</li></ol>
+      <ol style="margin:0 0 12px 20px;padding:0;font-size:15.5px;line-height:1.5"><li>Open <b style="white-space:nowrap">tadosolutions.github.io/</b><wbr><b style="white-space:nowrap">UEE-grapher</b></li><li>Click <b>Get from phone</b> and type this code:</li></ol>
       <div style="font:800 44px/1.1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-align:center;color:var(--navy);background:#eef4ff;border-radius:12px;padding:16px 8px">${esc(j.code)}</div>
       <p class="hint" style="text-align:center">The code works for ${esc(j.minutes || 20)} minutes.</p>
       <div class="acts">${canShare ? '<button class="btn ghost" id="shImg" style="flex:1">Share the image instead</button>' : ''}<button class="btn" data-close style="flex:1">Done</button></div>`;
