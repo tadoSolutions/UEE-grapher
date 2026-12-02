@@ -5,11 +5,12 @@
  *
  * Setup (Project Settings → Script properties):
  *   GEMINI_API_KEY  key from https://aistudio.google.com/apikey   (required, never put it in the page)
- *   GEMINI_MODEL    optional, default below; change it if Google retires the model
+ *   GEMINI_MODEL    optional; tried first. Otherwise the MODELS list below is tried in order and the first one that answers is remembered
  *   PER_MINUTE      optional, max photos per minute for everyone together (default 20)
  * Deploy → New deployment → Web app → Execute as: Me, Who has access: Anyone.
  */
-var DEFAULT_MODEL = 'gemini-2.5-flash';
+// Current Gemini models, best fit for reading tables first (Google limits the 2.5 models to older projects since Sept 2026).
+var MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
 
 function doGet() {
   return json_({ ok: true, service: 'EIM Results Grapher photo reader' });
@@ -29,7 +30,6 @@ function doPost(e) {
     var props = PropertiesService.getScriptProperties();
     var key = props.getProperty('GEMINI_API_KEY');
     if (!key) return json_({ ok: false, error: 'no_key' });
-    var model = props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL;
     var perMinute = Number(props.getProperty('PER_MINUTE')) || 20;
 
     // shared limit so a busy class can't run up the Gemini quota
@@ -38,26 +38,40 @@ function doPost(e) {
     if (used >= perMinute) return json_({ ok: false, error: 'busy' });
     cache.put(slot, String(used + 1), 120);
 
-    var body = {
-      contents: [{ role: 'user', parts: [{ text: prompt_(name, cols) }, { inline_data: { mime_type: mime, data: image } }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: SCHEMA }
-    };
-    var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key },
-      payload: JSON.stringify(body), muteHttpExceptions: true
-    });
-    var code = res.getResponseCode();
-    if (code === 429 || code === 503) return json_({ ok: false, error: 'busy' });
-    if (code !== 200) return json_({ ok: false, error: 'gemini_' + code });
-
-    var out = JSON.parse(res.getContentText());
-    var parts = (out.candidates && out.candidates[0] && out.candidates[0].content && out.candidates[0].content.parts) || [];
-    var text = parts.map(function (p) { return p.text || ''; }).join('');
-    var parsed = JSON.parse(text || '{}');
-    return json_({ ok: true, tables: clean_(parsed.tables) });
+    var parts = [{ text: prompt_(name, cols) }, { inline_data: { mime_type: mime, data: image } }];
+    var tried = {}, list = [cache.get('model'), props.getProperty('GEMINI_MODEL')].concat(MODELS).filter(function (m) { if (!m || tried[m]) return false; tried[m] = 1; return true; });
+    var last = 'no_model';
+    for (var i = 0; i < list.length; i++) {
+      var r = gemini_(list[i], key, parts, true);
+      if (r.code === 400) r = gemini_(list[i], key, parts, false);   // model that rejects the JSON schema: ask for JSON in words only
+      if (r.code === 429 || r.code === 503) return json_({ ok: false, error: 'busy' });
+      if (r.code === 404 || r.code === 400 || r.code === 403) { last = 'gemini_' + r.code; continue; }
+      if (r.code !== 200) return json_({ ok: false, error: 'gemini_' + r.code });
+      cache.put('model', list[i], 21600);
+      var text = r.text.replace(/^```(?:json)?\s*|\s*```$/g, '');
+      var parsed = JSON.parse(text || '{}');
+      return json_({ ok: true, tables: clean_(parsed.tables), model: list[i] });
+    }
+    return json_({ ok: false, error: last });
   } catch (err) {
     return json_({ ok: false, error: 'server' });
   }
+}
+
+function gemini_(model, key, parts, schema) {
+  var cfg = { temperature: 0, responseMimeType: 'application/json' };
+  if (schema) cfg.responseSchema = SCHEMA;
+  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: cfg }), muteHttpExceptions: true
+  });
+  var code = res.getResponseCode(), text = '';
+  if (code === 200) {
+    var out = JSON.parse(res.getContentText());
+    var ps = (out.candidates && out.candidates[0] && out.candidates[0].content && out.candidates[0].content.parts) || [];
+    text = ps.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
+  }
+  return { code: code, text: text };
 }
 
 /* The same reading rules the page used with Claude. */
