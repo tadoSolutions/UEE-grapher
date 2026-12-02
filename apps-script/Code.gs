@@ -2,6 +2,8 @@
  * EIM Results Grapher – photo reader.
  * The page (https://tadosolutions.github.io/results-grapher/) posts a photo of a results table;
  * this reads it with Gemini and returns the tables as JSON. Nothing is stored.
+ * It also passes a graph from a student's phone to their laptop: the phone sends its table data ('put') and gets a
+ * 5-character code; the laptop sends the code ('get'). The data sits in the script cache for 20 minutes only.
  *
  * Setup (Project Settings → Script properties):
  *   GEMINI_API_KEY  key from https://aistudio.google.com/apikey   (required, never put it in the page)
@@ -19,6 +21,7 @@ function doGet() {
 function doPost(e) {
   try {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (req.action === 'put' || req.action === 'get') return handoff_(req);
     if (req.action !== 'ocr') return json_({ ok: false, error: 'bad_action' });
 
     var image = String(req.image || '');
@@ -56,6 +59,30 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'server' });
   }
+}
+
+/* Phone → laptop hand-off through the script cache (20 minutes, never written to Drive). */
+var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I/L
+function handoff_(req) {
+  var cache = CacheService.getScriptCache(), minute = Math.floor(Date.now() / 60000);
+  var slot = (req.action === 'put' ? 'p' : 'g') + minute, used = Number(cache.get(slot) || 0);
+  if (used >= (req.action === 'put' ? 60 : 120)) return json_({ ok: false, error: 'busy' });
+  cache.put(slot, String(used + 1), 120);
+  if (req.action === 'put') {
+    var data = String(req.data || '');
+    if (!data || data.length > 90000) return json_({ ok: false, error: 'bad_data' });
+    var code = '';
+    for (var t = 0; t < 6; t++) {
+      code = ''; for (var i = 0; i < 5; i++) code += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+      if (!cache.get('x' + code)) break;
+    }
+    cache.put('x' + code, data, 1200);
+    return json_({ ok: true, code: code, minutes: 20 });
+  }
+  var c = String(req.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 5) return json_({ ok: false, error: 'bad_code' });
+  var d = cache.get('x' + c);
+  return d ? json_({ ok: true, data: d }) : json_({ ok: false, error: 'not_found' });
 }
 
 function gemini_(model, key, parts, schema) {
