@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2f6e">
+<meta name="apple-mobile-web-app-title" content="Results Grapher">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Results Grapher</title>
+<style>
+/* VOICE work: an EIM workshop tool, same family as the Digital JSEA app
+   IDEA the results sheet on a clipboard at the rig, turned into a clean calibration graph
+   PICTURE the dual-axis graph on its own white sheet, drawn with generous margins
+   COLOUR JSEA navy bar and blue actions on pale grey; transmitter orange for mA, deep teal for the process value
+   TYPE system UI stack, as the JSEA app uses
+   LAYOUT phone: sticky bar, tabs (Results, Graph, Labels), cards, fixed bottom action bar; 960px+: results left, graph and labels right */
+:root{color-scheme:light;--navy:#1b2f6e;--blue:#2f5fd0;--ink:#1c2230;--mute:#667085;--line:#d9dee8;--bg:#f3f5f9;--card:#fff;--ok:#0a8a4a;--err:#c62828;--or:#e8711a;--tl:#0b4f4a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+h2{margin:0 0 8px;color:var(--navy);font-size:17px}
+.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:9px max(12px,env(safe-area-inset-left)) 9px max(12px,env(safe-area-inset-right))}
+.top .row{display:flex;align-items:center;gap:6px;max-width:1180px;margin:0 auto}
+.top .t{flex:1}
+.top .t b{display:block;font-size:16px}
+.top .t span{display:block;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{border:0;background:none;color:#fff;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;flex:none}
+.ib:disabled{opacity:.35}
+.ib svg{width:22px;height:22px}
+.tabs{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:62px;z-index:19}
+.tabs button{flex:1;border:0;background:none;padding:12px 6px;font-size:14px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--navy);border-bottom-color:var(--blue)}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px calc(96px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+label,.lab{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin:10px 0 4px}
+input[type=text],input:not([type]),select{width:100%;border:1px solid #c5ccd9;border-radius:9px;padding:10px 11px;background:#fff;font-size:16px;min-height:44px}
+input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-color:var(--blue)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;background:var(--blue);color:#fff;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.block{display:flex;width:100%}
+.btn.ghost{background:#fff;color:var(--navy);border:1.5px solid #b9c2d6}
+.btn.small{padding:7px 12px;min-height:38px;font-size:14px;border-radius:8px}
+.btn.red{background:#fff;color:var(--err);border:1.5px solid #f0b4b4}
+.btn svg{width:20px;height:20px;flex:none}
+.btn:active,.chip:active{transform:translateY(1px)}
+.btn:focus-visible,.chip:focus-visible,.ib:focus-visible,.drop:focus-visible{outline:3px solid #9db7f5;outline-offset:2px}
+.cam{min-height:64px;font-size:17px;margin-top:4px}
+.cam svg{width:26px;height:26px}
+.drop{border:2px dashed #9fb0d6;background:#f7f9ff;border-radius:12px;padding:22px 14px;text-align:center;color:var(--navy);cursor:pointer}
+.drop b{display:block;font-size:16px}
+.drop span{display:block;font-size:13.5px;color:var(--mute);margin-top:4px}
+.drop.over{background:#e6edff}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.link{border:0;background:none;color:var(--blue);font-weight:600;padding:10px 0;font-size:15px}
+.req{border-radius:10px;padding:9px 12px;margin:10px 0 0;font-size:14px;background:#eef4ff;border:1.5px solid #bcd0f7}
+.req small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
+#status{font-size:14px;margin:10px 0 0;color:var(--mute);min-height:0}
+#status:empty{display:none}
+#status.err{color:var(--err)}
+.shot{display:flex;gap:10px;align-items:center;margin-top:10px}
+.shot img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 10px;align-items:center}
+.chip{border:1.5px solid #b9c2d6;background:#fff;border-radius:20px;padding:8px 14px;font-size:14px;font-weight:600;color:var(--navy);min-height:40px}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.chip.add{border-style:dashed;color:var(--blue)}
+.chip.opt{margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%}
+th,td{padding:4px;border-bottom:1px solid #edf0f5}
+th{background:#f7f9fc;vertical-align:top}
+#grid{table-layout:fixed;width:100%}
+th select{font-size:13px!important;min-height:34px!important;padding:4px 2px 4px 6px!important;margin-top:0;color:var(--mute);width:100%}
+th select.y1{color:#b4530a;border-color:#f2c39a}
+th select.y2{color:var(--tl);border-color:#9fd0c8}
+th select.x{color:var(--navy);border-color:#9fb0d6}
+td input{text-align:right;font-variant-numeric:tabular-nums;width:100%;padding:8px 6px!important;border-color:transparent!important;background:transparent!important}
+td input:focus{border-color:var(--blue)!important;background:#fff!important}
+tr:last-child td{border-bottom:0}
+.hn{display:flex;align-items:flex-start;justify-content:space-between;gap:2px;width:100%;min-height:40px;border:0;background:none;padding:4px 2px 2px 4px;border-radius:7px;text-align:left;font-weight:700;font-size:13.5px;line-height:1.2;color:var(--ink);overflow-wrap:break-word;word-break:normal;hyphens:manual}
+th.nm{vertical-align:bottom;border-bottom:0;padding-bottom:0}
+tr.rl th{padding-top:2px}
+.hn:hover,.rn button:hover{background:#e7ebf3;color:var(--navy)}
+.rn{position:sticky;left:0;z-index:1;background:#f7f9fc;padding:4px 2px;text-align:center}
+td.rn{background:#fbfcfe}
+.rn button{border:0;background:none;width:34px;height:38px;border-radius:8px;font-weight:700;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.hn:focus-visible,.rn button:focus-visible{outline:3px solid #9db7f5;outline-offset:-2px}
+.fig{position:relative;aspect-ratio:1/1;width:100%}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.sheetcard{padding:6px;background:#fff}
+.meta{font-size:13.5px;color:var(--mute);margin:10px 2px 0}
+.meta b{color:var(--ink)}
+.errs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.errs span{font-size:13px;border-radius:14px;padding:3px 9px;background:#eef0f4;white-space:nowrap;font-variant-numeric:tabular-nums}
+.errs span.bad{background:#fde0e0;color:#a31515}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;margin-top:14px;color:var(--ink);font-weight:500}
+.chk input{width:22px;height:22px;flex:none;accent-color:var(--blue)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:18;justify-content:center}
+.bar .btn{flex:1;max-width:360px}
+.toast{position:fixed;left:50%;width:max-content;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1c2230;color:#fff;border-radius:12px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;font-size:14.5px;z-index:40;max-width:calc(100% - 24px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.toast button{border:0;background:none;color:#9db7f5;font-weight:700;padding:10px 12px;min-height:40px}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:14px 4px;border-bottom:1px solid #edf0f5;font-size:16px}
+.menu button.red{color:var(--err)}
+.menu button:last-child{border-bottom:0}
+.hide{display:none!important}
+.desk{display:none}
+.ctl{padding:12px 14px}
+.crows{display:flex;flex-wrap:wrap;gap:0 24px}
+.crow{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex:1 1 300px}
+.crow.hide+.crow,.crow:only-child{flex-basis:100%}
+.crow .lab{margin:0;min-width:72px}
+.seg{display:flex;border:1.5px solid #b9c2d6;border-radius:9px;overflow:hidden;flex:1;max-width:460px}
+.seg button{flex:1;border:0;background:#fff;padding:9px 8px;white-space:nowrap;font-weight:700;font-size:14px;min-height:42px;color:var(--navy)}
+.seg button+button{border-left:1.5px solid #b9c2d6}
+.seg button.on{background:var(--navy);color:#fff}
+.seg button:focus-visible{outline:3px solid #9db7f5;outline-offset:-3px}
+.sw{display:inline-flex;align-items:center;gap:10px;margin:2px 0 4px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer;min-height:40px;position:relative}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.trk{width:44px;height:26px;border-radius:13px;background:#c5ccd9;position:relative;flex:none;transition:background .15s}
+.trk::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.sw input:checked+.trk{background:var(--blue)}
+.sw input:checked+.trk::after{left:21px}
+.sw input:focus-visible+.trk{outline:3px solid #9db7f5;outline-offset:2px}
+.ctl .meta{margin:6px 0 0}
+details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
+.more summary{cursor:pointer;font-weight:700;color:var(--navy);padding:10px 0;font-size:15px;list-style:none;display:flex;align-items:center;gap:10px}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.more[open] summary::before{transform:rotate(45deg)}
+.gstick .card{margin-bottom:10px}
+@media(max-width:959px){
+ .gstick{position:sticky;top:108px;z-index:5;background:var(--bg);padding-top:2px;margin-top:-2px}
+ .fig{aspect-ratio:auto;height:min(calc(100vw - 38px),46vh);min-height:260px}
+}
+@media(min-width:600px) and (max-width:959px){.fig{height:min(calc((100vw - 38px)*.62),48vh)}}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:16px}}
+@media(min-width:960px){
+ .tabs,.bar{display:none}
+ .wrap{max-width:1320px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 18px;align-items:start;padding-bottom:24px}
+ #paneGraph{position:sticky;top:74px;max-height:calc(100vh - 86px);overflow:auto;scrollbar-width:thin}
+ .fig{aspect-ratio:16/10;max-height:calc(100vh - 300px);min-height:300px}
+ .pane{display:block!important}
+ .desk{display:flex}
+ .toast{bottom:24px}
+}
+@media(max-width:959px){.pane{display:none}body[data-tab=res] #paneRes,body[data-tab=graph] #paneGraph{display:block}}
+@media(max-width:520px){.grid3.labs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.hn{font-size:12px;padding:4px 2px 2px}th select{font-size:12.5px!important}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,8px)}}}
+</style>
+</head>
+<body data-tab="res">
+<header class="top"><div class="row">
+  <div class="t"><b>Results Grapher</b><span id="sub">EIM instrumentation practicals</span></div>
+  <button class="ib" id="undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+  <button class="ib" id="redo" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+</div></header>
+<nav class="tabs" role="tablist">
+  <button data-go="res" class="on" role="tab">Results</button>
+  <button data-go="graph" role="tab">Graph</button>
+</nav>
+<main class="wrap">
+  <section class="pane" id="paneRes">
+    <div class="card">
+      <h2>Assessment</h2>
+      <select id="preset" aria-label="Assessment"></select>
+      <div class="req" id="req"></div>
+      <div class="grid2">
+        <div><label for="sname">Your name</label><input id="sname" autocomplete="name" placeholder="SURNAME, First name"></div>
+        <div><label for="sid">Student ID</label><input id="sid" placeholder="EIMST…"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Results table</h2>
+      <div id="capture"></div>
+      <p id="status" role="status"></p>
+      <div id="tableArea"></div>
+    </div>
+  </section>
+  <section class="pane" id="paneGraph">
+    <div class="gstick"><div class="card sheetcard"><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Graph of your results"></svg></div></div></div>
+    <div class="card ctl">
+      <div class="crows">
+      <div class="crow" id="gTabsRow"><span class="lab">Table</span><div class="seg" id="gTabs"></div></div>
+      <div class="crow" id="modeRow"><span class="lab">Right axis</span><div class="seg" id="modeSeg" role="radiogroup" aria-label="Right axis scale"><button data-mode="parallel" role="radio">Parallel</button><button data-mode="overlay" role="radio" title="Line 0% up with 4 mA">Overlay</button><button data-mode="own" role="radio">Own scale</button></div></div>
+      </div>
+      <label class="sw" id="idealRow"><input type="checkbox" id="ideal" role="switch"><span class="trk" aria-hidden="true"></span>Ideal 4–20 mA line</label>
+      <p class="meta" id="scaleNote"></p>
+      <div id="errWrap"></div>
+      <details class="more" id="more"><summary>Titles and axis ranges</summary>
+        <label for="ctitle">Graph title</label>
+        <input id="ctitle">
+        <div class="grid3 labs">
+          <div><label for="xl">X axis</label><input id="xl"></div>
+          <div><label for="y1l">Left axis</label><input id="y1l"></div>
+          <div><label for="y2l">Right axis</label><input id="y2l"></div>
+        </div>
+        <div class="grid3">
+          <div><label for="pmin">Left min</label><input id="pmin" inputmode="decimal"></div>
+          <div><label for="pmax">Left max</label><input id="pmax" inputmode="decimal"></div>
+          <div><label for="pstep">Left step</label><input id="pstep" inputmode="decimal"></div>
+        </div>
+        <p class="hint">Leave a box empty to use the suggested value.</p>
+      </details>
+      <div class="acts desk"><button class="btn" id="dl2">Download graph (PNG)</button><button class="btn ghost" id="cp2">Copy image</button></div>
+    </div>
+  </section>
+</main>
+<div class="bar" id="bar"></div>
+<input type="file" id="camIn" accept="image/*" capture="environment" class="hide">
+<input type="file" id="pickIn" accept="image/*" class="hide">
+<script>
+{
+/* Apps Script web app that reads photos with Gemini (see apps-script/Code.gs). Empty = browser OCR only. */
+const OCR_API = '';
+const P = [
+ {id:'ic38-1',short:'UEEIC0038 · Ultrasonic level',name:'UEEIC0038 A2 Part 1 · Ultrasonic level transmitter',unit:'UEEIC0038 – Assessment 2 Part 1',sub:'Ultrasonic Level Measuring System',
+  req:'Plot your results on a graph in Microsoft Excel (or similar program). On the x-axis you should have the level (%) of the water and on the y-axis the reading from the sensor (mA).',look:'Assessor looks for: graphs accurately showing your data and calculations.',
+  x:'Level %',y1:'Current (mA)',y2:'Level indicated (cm)',title:'Current (mA) and Indicated Level (cm) at Different Water Levels',ideal:true,
+  cols:[['Level %','x'],['True Level from TX (cm)','no'],['Level Indicated (cm)','y2'],['mA Meter','y1']],tabs:['Results']},
+ {id:'ic38-2',short:'UEEIC0038 · Bubbler',name:'UEEIC0038 A2 Part 2 · Bubbler (As Found / As Left)',unit:'UEEIC0038 – Assessment 2 Part 2',sub:'Bubbler Level Measuring System',
+  req:'Upload your completed graph of the bubbler results: Level % on the x-axis, current (mA) and pressure (Pa) against it.',look:'Assessor looks for: a graph accurately showing your data and calculations.',
+  x:'Level %',y1:'Current (mA)',y2:'Pressure (Pa)',title:'Current (mA) and Pressure (Pa) Readings at Different Water Levels',ideal:false,
+  cols:[['Level %','x'],['Level mm','no'],['Calculated Pressure Pa','no'],['Ideal mA','y1'],['Measured Pressure HART','y2'],['Measured mA HART','y1']],tabs:['AS FOUND','AS LEFT']},
+ {id:'ic41-1',short:'UEEIC0041 · Static head',name:'UEEIC0041 A2 Part 1 · Static head, DP transmitter',unit:'UEEIC0041 – Assessment 2 Part 1',sub:'Static Head Pressure Measurement',
+  req:'Using Microsoft Excel or a similar program create a graph plotting Level % and mA HART. The x-axis should be “Level %”.',look:'Assessor looks for: one accurate graph showing your calculated plot and an ideal plot.',
+  x:'Level %',y1:'Current (mA)',y2:'Pressure (Pa)',title:'HART Current (mA) and Pressure (Pa) at Different Levels',ideal:true,
+  cols:[['Level %','x'],['Level mm','no'],['Pascals calc','y2'],['Pascals HART','y2'],['mA HART','y1'],['mA meter','no']],tabs:['Results']},
+ {id:'ic41-3',short:'UEEIC0041 · As Found / As Left',name:'UEEIC0041 A2 Part 3 · As Found / As Left (HART)',unit:'UEEIC0041 – Assessment 2 Part 3',sub:'Pressure Transmitter Calibration',
+  req:'Using the “As Left” results, plot a line on a graph of the HART pressure against mA, using Microsoft Excel or a similar program.',look:'Use the AS LEFT table for the graph you upload.',
+  x:'Level %',y1:'Current (mA)',y2:'Pressure (Pa)',title:'HART Pressure (Pa) and Current (mA) at Different Levels',ideal:true,
+  cols:[['%','x'],['Height','no'],['mA HART','y1'],['Pressure HART','y2'],['mA meter','no']],tabs:['AS FOUND','AS LEFT']},
+ {id:'ic37',short:'UEEIC0037 · Load cell',name:'UEEIC0037 A2 Parts 2–3 · Strain gauge / load cell',unit:'UEEIC0037 – Assessment 2',sub:'Load Cell Testing',
+  req:'Type your conclusions about the test and upload any supporting information (such as screenshots or graphs).',look:'A graph is optional here, but it makes your conclusions easy to check.',
+  x:'Range %',y1:'Output (mA)',y2:'Input (mV)',title:'Load Cell Output (mA) and Input (mV) Across the Range',ideal:true,
+  cols:[['Test #','no'],['Range %','x'],['N or kg','no'],['Filt. In. mV','y2'],['PV N or kg','no'],['Out %','no'],['Out V or mA','y1'],['V or mA','no'],['% FS','no']],tabs:['Part 2','Part 3']},
+ {id:'ic21',short:'UEEIC0021 · Control valve',name:'UEEIC0021 A2 Part E · Control valve flow',unit:'UEEIC0021 – Assessment 2 Part E',sub:'Control Valve Fault Finding',
+  req:'Optional graph of the flow table: flow at each pump speed and valve opening.',look:'Not required by the assessment. Useful in your report.',
+  x:'Value %',y1:'Flow (L/s)',y2:'',title:'Flow (L/s) at Different Pump Speeds and Valve Openings',ideal:false,
+  cols:[['Value %','x'],['Flow at pump speed (L/s)','y1'],['Flow at valve opening (L/s)','y1']],tabs:['Results']},
+ {id:'custom',short:'Custom table',name:'Other / custom table',unit:'',sub:'',req:'Any table: choose the X column, then what goes on the left and right axes.',look:'',
+  x:'',y1:'',y2:'',title:'',ideal:false,cols:[['Col 1','x'],['Col 2','y1'],['Col 3','y2']],tabs:['Results']}
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const m = String(v ?? '').replace(/,(?=\d{3}\b)/g,'').replace(',', '.').match(/-?\d*\.?\d+/); return m ? parseFloat(m[0]) : NaN; };
+const coarse = matchMedia('(pointer:coarse)').matches;
+const ROLES = [['x','X axis'],['y1','Left'],['y2','Right'],['no','Hide']];
+const FIELDS = ['ctitle','xl','y1l','y2l','pmin','pmax','pstep'];
+const ICON = {
+ cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>',
+ img:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>',
+ dots:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+};
+const need = p => p.id === 'custom' ? p.cols : p.cols.filter(c => c[1] !== 'no');
+const blankTable = (p, name) => { const nd = need(p); return {name, headers:nd.map(c=>c[0]), roles:nd.map(c=>c[1]), rows:['0','25','50','75','100'].map(x => nd.map(c => c[1] === 'x' ? x : ''))}; };
+const fresh = id => { const p = P.find(q => q.id === id) || P[1]; return {v:4, preset:p.id, tables:p.tabs.map(n => blankTable(p, n)), ti:p.tabs.length-1, f:{}, mode:'parallel', ideal:null, entered:false}; };
+let S, H = [], F = [], pend = null, shotURL = '';
+/* tables live in memory only and clear on refresh */
+if (!S || ![2,3,4].includes(S.v) || !S.tables || !S.tables.length) S = fresh('ic38-2');
+if (S.v === 2) { const p = P.find(q => q.id === S.preset); // drop columns the graph doesn't need from saved v2 tables
+  if (p && p.id !== 'custom') S.tables.forEach(t => { const keep = t.roles.map((r,c) => r !== 'no'); if (keep.every(Boolean)) return;
+    t.headers = t.headers.filter((_,c) => keep[c]); t.roles = t.roles.filter((_,c) => keep[c]); t.rows = t.rows.map(r => r.filter((_,c) => keep[c])); });
+  S.v = 3; }
+if (S.v === 3) { if (S.preset === 'ic38-2') S.tables.forEach(t => { const c = t.headers.findIndex(x => /^calculated pressure/i.test(x));
+    if (c >= 0) { t.headers.splice(c, 1); t.roles.splice(c, 1); t.rows.forEach(r => r.splice(c, 1)); } }); S.v = 4; }
+
+const save = () => {};
+const preset = () => P.find(p => p.id === S.preset) || P[P.length-1];
+const T = () => S.tables[S.ti] || S.tables[0];
+const hasData = () => S.tables.some(t => t.rows.some(r => r.some((v,c) => t.roles[c] !== 'x' && String(v).trim() !== '')));
+
+/* undo / redo */
+const updUndo = () => { $('undo').disabled = !H.length; $('redo').disabled = !F.length; };
+const snap = () => { H.push(JSON.stringify(S)); if (H.length > 80) H.shift(); F = []; updUndo(); };
+function undo() { if (!H.length) return; F.push(JSON.stringify(S)); S = JSON.parse(H.pop()); hideToast(); renderAll(); }
+function redo() { if (!F.length) return; H.push(JSON.stringify(S)); S = JSON.parse(F.pop()); renderAll(); }
+let toastT;
+function hideToast() { const t = document.querySelector('.toast'); if (t) t.remove(); clearTimeout(toastT); }
+function toast(msg, withUndo) { hideToast(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role','status');
+  const s = document.createElement('span'); s.textContent = msg; d.append(s);
+  if (withUndo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = undo; d.append(b); }
+  document.body.append(d); toastT = setTimeout(hideToast, 6000); }
+
+/* sheet (bottom menu) */
+function sheet(build) { closeSheet(); const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  const s = document.createElement('div'); s.className = 'sheet'; m.append(s); build(s); m.onclick = e => { if (e.target === m) closeSheet(); };
+  document.body.append(m); const f = s.querySelector('input,button'); if (f) f.focus(); }
+function closeSheet() { const m = $('modal'); if (m) m.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('input,select')) { e.preventDefault(); e.shiftKey ? redo() : undo(); } });
+
+/* maths */
+const fit = (xs, ys) => { const p = xs.map((x,i)=>[x,ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)); const n = p.length; if (n < 2) return null;
+  const mx = p.reduce((s,q)=>s+q[0],0)/n, my = p.reduce((s,q)=>s+q[1],0)/n; let sxy = 0, sxx = 0; p.forEach(([a,b]) => { sxy += (a-mx)*(b-my); sxx += (a-mx)**2; });
+  if (!sxx) return null; const m = sxy/sxx; return {m, b: my - m*mx}; };
+const niceStep = r => { if (!(r > 0)) return 1; const e = 10 ** Math.floor(Math.log10(r)), f = r / e; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e; };
+const niceRange = (lo, hi, n = 6) => { if (!isFinite(lo) || !isFinite(hi)) return [0,1,0.2]; if (lo === hi) { lo -= 1; hi += 1; } if (lo > 0 && lo < 0.5*hi) lo = 0; const st = niceStep((hi-lo)/n); return [Math.floor(lo/st)*st, Math.ceil(hi/st)*st, st]; };
+const fmt = (v, st) => { const d = st >= 1 || !st ? 0 : Math.min(4, (String(+(+st).toPrecision(6)).split('.')[1] || '').length); return (Math.abs(v) < 1e-9 ? 0 : v).toLocaleString('en-AU', {minimumFractionDigits:d, maximumFractionDigits:d}); };
+const fmtSig = (v, st) => { const d = Math.max(0, Math.min(4, 2 - Math.floor(Math.log10(Math.abs(st) || 1)))); return (Math.abs(v) < Math.abs(st) * 1e-6 ? 0 : v).toLocaleString('en-AU', {minimumFractionDigits:d, maximumFractionDigits:d}); };
+const isMA = s => /\bmA\b|current/i.test(s);
+const dashed = h => /ideal|calc/i.test(h);
+const unitOf = s => (String(s).match(/\(([^)]+)\)/) || [,''])[1];
+
+function model() {
+  const p = preset(), t = T(), xi = Math.max(0, t.roles.indexOf('x')), f = S.f || {};
+  const xs = t.rows.map(r => num(r[xi]));
+  const ser = t.headers.map((h,c) => ({h, ax:t.roles[c], ys:t.rows.map(r => num(r[c])), dash:dashed(h)})).filter(s => (s.ax==='y1'||s.ax==='y2') && s.ys.some(isFinite));
+  const xl = f.xl || p.x || (t.headers[xi] ?? ''), y1l = f.y1l || p.y1 || (ser.find(s=>s.ax==='y1')?.h ?? ''), y2l = f.y2l || p.y2 || (ser.find(s=>s.ax==='y2')?.h ?? '');
+  const pct = xs.filter(isFinite).every(x => x >= -5 && x <= 105);
+  const mA = isMA(y1l) || ser.some(s => s.ax==='y1' && /mA/.test(s.h));
+  const ideal = S.ideal ?? p.ideal;
+  if (ideal && pct && mA && ser.length && !ser.some(s => s.ax==='y1' && /ideal/i.test(s.h))) ser.unshift({h:'Ideal 4–20 mA', ax:'y1', ys:xs.map(x => isFinite(x) ? 4 + 0.16*x : NaN), dash:true});
+  const s1 = ser.filter(s=>s.ax==='y1'), s2 = ser.filter(s=>s.ax==='y2');
+  const fx = xs.filter(isFinite), xr = fx.length > 1 ? [Math.min(...fx), Math.max(...fx)] : [0,100];
+  const v1 = s1.flatMap(s=>s.ys).filter(isFinite), v2 = s2.flatMap(s=>s.ys).filter(isFinite);
+  let [pmin,pmax,pst] = (mA && pct) || !v1.length ? [0,24,4] : niceRange(Math.min(...v1), Math.max(...v1));
+  const uv = k => { const v = parseFloat(f[k]); return isFinite(v) ? v : null; };
+  pmin = uv('pmin') ?? pmin; pmax = uv('pmax') ?? pmax; if (pmax <= pmin) pmax = pmin + 1;
+  pst = uv('pstep') ?? (uv('pmin')!==null||uv('pmax')!==null ? niceStep((pmax-pmin)/6) : pst); if (!(pst > 0) || (pmax-pmin)/pst > 40) pst = niceStep((pmax-pmin)/6);
+  if (v1.length) { pmin = Math.min(pmin, Math.floor(Math.min(...v1)/pst)*pst); pmax = Math.max(pmax, Math.ceil(Math.max(...v1)/pst)*pst); }
+  let sec = null, note = '';
+  if (s2.length && v2.length) {
+    const mode = S.mode || 'parallel', ref2 = s2.find(s => s.dash && fit(xs,s.ys)) || s2.find(s => fit(xs,s.ys));
+    const ref1 = mA && pct ? {m:0.16, b:4} : fit(xs, (s1.find(s=>!s.dash && fit(xs,s.ys)) || s1[0] || {ys:[]}).ys);
+    const f2 = ref2 && fit(xs, ref2.ys), lo = Math.min(...v2), hi = Math.max(...v2);
+    let k = f2 && ref1 && ref1.m ? Math.abs(f2.m / ref1.m) : NaN, k0 = NaN, smin, span = k*(pmax-pmin), how = mode;
+    if (mode !== 'own' && k > 0 && hi - lo <= span*1.0001) {
+      if (mode === 'overlay' && f2.m*ref1.m > 0) smin = f2.b - (ref1.b - pmin)*k;
+      else { how = 'parallel'; smin = pmin*k; if (hi > smin + span) smin += Math.ceil((hi - smin - span)/k - 1e-9)*k; if (lo < smin) smin -= Math.ceil((smin - lo)/k - 1e-9)*k; }
+      if (lo < smin - 1e-9 || hi > smin + span + 1e-9) how = 'own';
+      if (how !== 'own') {
+        // round the right-axis step per gridline (and its bottom value) to the nearest hundred, so every label is a round, true value
+        const st = k*pst, unit = st >= 100 ? 100 : 10 ** (Math.floor(Math.log10(st)) - 1), rs = Math.max(unit, Math.round(st/unit)*unit);
+        const k2 = rs/pst, sp2 = k2*(pmax-pmin); let m2 = Math.round(smin/unit)*unit;
+        if (hi > m2 + sp2) m2 += Math.ceil((hi - m2 - sp2)/unit - 1e-9)*unit;
+        if (lo < m2) m2 -= Math.ceil((m2 - lo)/unit - 1e-9)*unit;
+        if (lo >= m2 - 1e-9 && hi <= m2 + sp2 + 1e-9) { k0 = k; k = k2; span = sp2; smin = m2; }
+      }
+    } else how = 'own';
+    if (how === 'own') { // own range, but its major ticks still land on the left axis gridlines
+      const N = Math.max(1, Math.round((pmax - pmin) / pst)), lo2 = lo > 0 && lo > hi * 5/6 ? lo : Math.min(lo, 0), cands = [];
+      let e = 10 ** Math.floor(Math.log10(Math.max((hi - lo2) / N, 1e-9)));
+      for (let i = 0; i < 3; i++, e *= 10) [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8].forEach(m => cands.push(m * e));
+      const s = cands.find(c => Math.floor(lo2 / c + 1e-9) * c + N * c >= hi - 1e-9) || cands[cands.length - 1];
+      smin = Math.floor(lo2 / s + 1e-9) * s; span = N * s; k = s / pst; }
+    const u2 = unitOf(y2l), u1 = unitOf(y1l) || 'unit';
+    sec = {min:smin, max:smin+span, step:niceStep(span/5), k, prop: how !== 'own'};
+    note = how === 'own' ? `<b>Right axis:</b> its own scale, ${esc(fmt(smin, k*pst))} to ${esc(fmt(smin+span, k*pst))}${u2 ? ' '+esc(u2) : ''} in steps of ${esc(fmt(k*pst, k*pst))}, one per left-axis gridline. The two lines are not drawn to the same scale.`
+      : `<b>Right axis:</b> ${esc(fmt(k*pst, 1))} ${esc(u2 || 'units')} per ${esc(fmt(pst, pst))} ${esc(u1)} gridline${isFinite(k0) ? ` (${esc(ref2.h)} measured ${esc(fmtSig(k0*pst, k0*pst))}, rounded to the nearest ${k*pst >= 100 ? 'hundred' : 'round value'})` : `, from ${esc(ref2.h)}`}. ${how === 'overlay' ? 'A correct loop puts both lines close to one line.' : 'Straight, correct results run parallel.'}`;
+  }
+  return {p, t, xs, ser, s1, s2, xr, xl, y1l, y2l, pri:{min:pmin, max:pmax, step:pst}, sec, note, mA, pct};
+}
+
+/* chart */
+const tw = (s, size) => String(s).length * size * 0.56;
+function wrapText(s, max) { const L = ['']; String(s).split(' ').forEach(w => { const c = (L[L.length-1] + ' ' + w).trim(); if (c.length > max && L[L.length-1]) L.push(w); else L[L.length-1] = c; }); return L; }
+function chart(M, W, H, exp) {
+  const fs = exp ? 23 : Math.max(11.5, Math.min(14.5, W / 46)), small = !exp && W < 520, pad = exp ? 70 : Math.max(16, W * 0.045);
+  const C1 = ['#e8711a','#a8470a'], C2 = ['#0b4f4a','#2a8c82'], C1d = '#f0a25e', C2d = '#6fb5aa', INK = '#1c2230', MUTE = '#5b6577';
+  const twoAx = !!(M.sec && M.s2.length), name = $('sname').value.trim(), sid = $('sid').value.trim();
+  let i1 = 0, i2 = 0;
+  const series = M.ser.filter(s => s.ax === 'y1' || twoAx).map(s => ({...s, col: s.ax === 'y1' ? (s.dash ? C1d : C1[i1++ % 2]) : (s.dash ? C2d : C2[i2++ % 2])}));
+  const empty = !series.some(s => !s.dash || s.ax === 'y2');
+  const axCol = ax => (series.find(s => s.ax === ax && !s.dash) || series.find(s => s.ax === ax) || {col: ax === 'y1' ? C1[0] : C2[0]}).col, A1 = axCol('y1'), A2 = axCol('y2');
+  let o = `<rect width="${W}" height="${H}" fill="#fff"/><g font-family="-apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="${fs}" fill="${INK}">`;
+  let y = pad * 0.85;
+  if ((name || sid || M.p.unit) && !small) {
+    const hs = fs * 0.82;
+    o += `<text x="${pad}" y="${y + hs}" font-size="${hs}" font-weight="600">${esc(name)}</text><text x="${pad}" y="${y + hs*2.35}" font-size="${hs}" fill="${MUTE}">${esc(sid)}</text>`;
+    o += `<text x="${W-pad}" y="${y + hs}" font-size="${hs}" font-weight="600" text-anchor="end">${esc(M.p.unit)}</text><text x="${W-pad}" y="${y + hs*2.35}" font-size="${hs}" fill="${MUTE}" text-anchor="end">${esc(M.p.sub)}</text>`;
+    y += hs * 2.35 + fs * 1.9;
+  } else y += fs * 0.4;
+  const tf = fs * (small ? 1.12 : 1.28), title = (S.f.ctitle || M.p.title || `${M.y1l}${twoAx ? ' and ' + M.y2l : ''} vs ${M.xl}`) + (M.t.name && M.t.name !== 'Results' ? ` (${M.t.name})` : '');
+  const tl = wrapText(title, Math.floor((W - 2*pad) / (tf * 0.56))).slice(0, 3);
+  tl.forEach((l, i) => o += `<text x="${W/2}" y="${y + tf*(0.85 + i*1.25)}" text-anchor="middle" font-size="${tf}" font-weight="700">${esc(l)}</text>`);
+  y += tf * (0.85 + (tl.length - 1) * 1.25) + fs * 1.5;
+  const lf = fs * 0.9, items = [...series].sort((a,b) => (a.ax > b.ax) - (a.ax < b.ax) || a.dash - b.dash).map(s => { const lab = s.h; return {...s, lab, w: String(lab).length * lf * 0.53 + lf * 2.7}; });
+  const rows = [[]]; let rw = 0; items.forEach(it => { if (rw + it.w > W - 2*pad && rows[rows.length-1].length) { rows.push([]); rw = 0; } rows[rows.length-1].push(it); rw += it.w + lf * 2; });
+  const ly0 = H - pad * 0.85 - (rows.length - 1) * lf * 1.7, xT = items.length ? ly0 - lf * 0.6 - fs * 2.4 : H - pad * 0.85;
+  if (items.length) { rows.forEach((r, ri) => { const tot = r.reduce((a, it) => a + it.w, 0) + lf * 2 * (r.length - 1); let x = W/2 - tot/2; const ly = ly0 - lf * 0.35 + ri * lf * 1.7;
+      r.forEach(it => { o += `<line x1="${x}" x2="${x + lf*2}" y1="${ly}" y2="${ly}" stroke="${it.col}" stroke-width="${exp ? 4 : 3}" stroke-linecap="round"${it.dash ? ` stroke-dasharray="${lf*0.5} ${lf*0.4}"` : ''}/>${it.dash ? '' : `<circle cx="${x + lf}" cy="${ly}" r="${lf*0.27}" fill="#fff" stroke="${it.col}" stroke-width="2"/>`}<text x="${x + lf*2.5}" y="${ly + lf*0.35}" font-size="${lf}" fill="${MUTE}">${esc(it.lab)}</text>`; x += it.w + lf * 2; }); });
+  }
+  const ticks = (a, b, st) => { const r = []; for (let v = Math.ceil(a/st - 1e-9)*st, i = 0; v <= b + 1e-9 && i < 60; v += st, i++) r.push(v); return r; };
+  const pt = ticks(M.pri.min, M.pri.max, M.pri.step), st2 = !twoAx ? [] : pt.map(v => M.sec.min + (v - M.pri.min) * M.sec.k);
+  const s2step = twoAx ? M.pri.step * M.sec.k : 1, f2 = v => twoAx && M.sec.prop ? fmtSig(v, s2step) : fmt(v, s2step);
+  const kf = fs * 0.86, wl = Math.max(...pt.map(v => tw(fmt(v, M.pri.step), kf))), wr = st2.length ? Math.max(...st2.map(v => tw(f2(v), kf))) : 0;
+  const top = y + kf * 0.5, L = pad + fs * 1.1 + fs * 0.9 + wl + fs * 0.7, R = W - (twoAx ? pad + fs * 1.1 + fs * 0.9 + wr + fs * 0.9 : pad + fs * 0.6);
+  const B = xT - fs * 1.05 - fs * 1.1 - kf * 1.6, pw = R - L, ph = B - top;
+  const xpad = (M.xr[1] - M.xr[0]) * 0.035 || 1, X = x => L + (x - M.xr[0] + xpad) / (M.xr[1] - M.xr[0] + 2*xpad) * pw;
+  const Y1 = v => B - (v - M.pri.min) / (M.pri.max - M.pri.min) * ph, Y2 = v => B - (v - M.sec.min) / (M.sec.max - M.sec.min) * ph;
+  pt.forEach((v, i) => { const yy = Y1(v); o += `<line x1="${L}" x2="${R}" y1="${yy}" y2="${yy}" stroke="${i ? '#eceff4' : '#a9b1bf'}" stroke-width="${i ? 1 : 1.3}"/><text x="${L - fs*0.7}" y="${yy + kf*0.35}" text-anchor="end" font-size="${kf}" fill="${A1}">${fmt(v, M.pri.step)}</text>`; });
+  o += `<line x1="${L}" x2="${L}" y1="${top}" y2="${B}" stroke="#eceff4"/>`;
+  pt.forEach(v => o += `<line x1="${L - fs*0.35}" x2="${L}" y1="${Y1(v)}" y2="${Y1(v)}" stroke="#eceff4"/>`);
+  if (twoAx) { o += `<line x1="${R}" x2="${R}" y1="${top}" y2="${B}" stroke="#eceff4"/>`;
+    st2.forEach(v => o += `<line x1="${R}" x2="${R + fs*0.35}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="#eceff4"/><text x="${R + fs*0.7}" y="${Y2(v) + kf*0.35}" font-size="${kf}" fill="${A2}">${f2(v)}</text>`); }
+  const xt = [...new Set(M.xs.filter(isFinite))].sort((a,b)=>a-b), even = xt.length > 1 && xt.length <= 12 && xt.every((x,i) => !i || Math.abs((x - xt[i-1]) - (xt[1]-xt[0])) < 1e-6);
+  const xticks = even ? xt : (() => { const [a,b,st] = niceRange(M.xr[0], M.xr[1], small ? 4 : 7); return ticks(a, b, st).filter(v => v >= M.xr[0] - xpad && v <= M.xr[1] + xpad); })();
+  const xst = xticks.length > 1 ? Math.abs(xticks[1] - xticks[0]) : 1;
+  xticks.forEach(v => o += `<line x1="${X(v)}" x2="${X(v)}" y1="${B}" y2="${B + fs*0.35}" stroke="#eceff4"/><text x="${X(v)}" y="${B + kf*1.6}" text-anchor="middle" font-size="${kf}" fill="${MUTE}">${fmt(v, xst)}</text>`);
+  const af = fs * 0.95;
+  o += `<text x="${L + pw/2}" y="${xT}" text-anchor="middle" font-size="${af}" font-weight="600">${esc(M.xl)}</text>`;
+  o += `<text transform="translate(${pad + af*0.8},${top + ph/2}) rotate(-90)" text-anchor="middle" font-size="${af}" font-weight="600" fill="${A1}">${esc(M.y1l)}</text>`;
+  if (twoAx) o += `<text transform="translate(${W - pad - af*0.1},${top + ph/2}) rotate(-90)" text-anchor="middle" font-size="${af}" font-weight="600" fill="${A2}">${esc(M.y2l)}</text>`;
+  if (empty) o += `<text x="${L + pw/2}" y="${top + ph/2}" text-anchor="middle" font-size="${fs}" fill="#98a2b3">Add your readings to draw the graph</text>`;
+  const sw = exp ? 4.2 : Math.max(2.2, fs * 0.18);
+  o += `<defs><clipPath id="pc${exp ? 'x' : ''}"><rect x="${L - 8}" y="${top - 8}" width="${pw + 16}" height="${ph + 16}"/></clipPath></defs><g clip-path="url(#pc${exp ? 'x' : ''})">`;
+  series.forEach(s => { const Y = s.ax === 'y1' ? Y1 : Y2, pts = M.xs.map((x,i) => [x, s.ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)).sort((a,b) => a[0]-b[0]);
+    if (!pts.length) return;
+    o += `<path d="M${pts.map(([a,b]) => `${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join('L')}" fill="none" stroke="${s.col}" stroke-width="${s.dash ? sw*0.8 : sw}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${sw*2.6} ${sw*2}" opacity=".85"` : ''}/>`;
+    if (!s.dash) pts.forEach(([a,b]) => o += `<circle cx="${X(a).toFixed(1)}" cy="${Y(b).toFixed(1)}" r="${sw*1.35}" fill="#fff" stroke="${s.col}" stroke-width="${sw*0.75}"/>`); });
+  return o + '</g></g>';
+}
+const svgEl = $('svg');
+function draw() {
+  const M = model(), W = svgEl.clientWidth, Hh = svgEl.clientHeight;
+  if (W > 0) { svgEl.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svgEl.innerHTML = chart(M, W, Hh, false); }
+  $('modeRow').classList.toggle('hide', !(M.sec && M.s2.length));
+  $('idealRow').classList.toggle('hide', !(M.mA && M.pct) || M.t.headers.some((hd,c) => M.t.roles[c] === 'y1' && /ideal/i.test(hd)));
+  $('scaleNote').innerHTML = M.note || (M.ser.length ? 'Set a column to <b>Right axis</b> on the Results tab to add a second scale.' : 'Add your readings on the Results tab to draw the graph.');
+  const ref = M.s1.find(s => !s.dash && /mA/i.test(s.h));
+  if (M.mA && M.pct && ref) { const e = M.xs.map((x,i) => isFinite(x) && isFinite(ref.ys[i]) ? [x, (ref.ys[i] - (4 + 0.16*x))/16*100] : null).filter(Boolean);
+    $('errWrap').innerHTML = e.length ? `<p class="meta"><b>${esc(ref.h)} error</b> (% of span, against the ideal 4–20 mA)</p><div class="errs">${e.map(([x,v]) => `<span class="${Math.abs(v) > 1 ? 'bad' : ''}">${esc(fmt(x,1))}%: ${v >= 0 ? '+' : ''}${v.toFixed(2)}</span>`).join('')}</div>` : ''; }
+  else $('errWrap').innerHTML = '';
+  save();
+}
+const ro = new ResizeObserver(() => draw()); ro.observe(svgEl);
+
+/* results card */
+$('preset').innerHTML = P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+function renderCapture() {
+  const big = !hasData() && !S.entered;
+  if (big) $('capture').innerHTML = coarse
+    ? `<button class="btn block cam" id="camBtn">${ICON.cam}Take a photo of your results table</button><p class="hint">Hold the phone flat over the sheet so the whole table is in the picture.</p><div class="grid2" style="margin-top:12px"><button class="btn ghost" id="pickBtn">${ICON.img}Screenshot</button><button class="btn ghost" id="typeBtn">Type it in</button></div>`
+    : `<div class="drop" id="drop" tabindex="0" role="button"><b>Drop a photo or screenshot of your table here</b><span>or press Ctrl+V to paste one. A table copied from AssessApp or Excel pastes too.</span></div><div class="acts"><button class="btn ghost" id="pickBtn">${ICON.img}Choose an image</button><button class="btn ghost" id="typeBtn">Type the numbers in</button></div>`;
+  else $('capture').innerHTML = `<div class="shot">${shotURL ? `<img src="${shotURL}" alt="Your photo">` : ''}<div class="acts" style="margin:0">${coarse ? `<button class="btn ghost small" id="camBtn">${ICON.cam}Retake photo</button>` : ''}<button class="btn ghost small" id="pickBtn">${ICON.img}${coarse ? 'Screenshot' : 'Read another image'}</button></div></div>${coarse ? '' : '<p class="hint">You can also paste a screenshot or a copied table with Ctrl+V.</p>'}`;
+}
+function renderTable() {
+  renderCtl();
+  if (!hasData() && !S.entered) { $('tableArea').innerHTML = ''; return; }
+  const t = T();
+  $('tableArea').innerHTML = `<div class="chips">${S.tables.map((x,i) => `<button class="chip${i === S.ti ? ' on' : ''}" data-t="${i}">${esc(x.name)}</button>`).join('')}<button class="chip add" id="addT">+ Table</button><button class="chip opt" id="tOpt" aria-label="Options for table ${esc(t.name)}">${ICON.dots}Options</button></div>
+  <div class="scroll"><table id="grid" style="min-width:${36 + t.headers.length * 70}px"><colgroup><col style="width:36px">${t.headers.map(() => '<col>').join('')}</colgroup><thead><tr><th class="rn" rowspan="2" aria-label="Row"></th>${t.headers.map((h,c) => `<th class="nm"><button class="hn" data-col="${c}" title="Column options">${esc(h)}</button></th>`).join('')}</tr><tr class="rl">${t.headers.map((h,c) => `<th><select class="${t.roles[c]}" data-r="${c}" aria-label="${esc(h)} goes on">${ROLES.map(([v,l]) => `<option value="${v}"${t.roles[c]===v ? ' selected' : ''}>${l}</option>`).join('')}</select></th>`).join('')}</tr></thead>
+  <tbody>${t.rows.map((r,i) => `<tr><td class="rn"><button data-row="${i}" aria-label="Row ${i+1} options" title="Row options">${i+1}</button></td>${t.headers.map((_,c) => `<td><input data-c="${i},${c}" inputmode="decimal" enterkeyhint="next" value="${esc(r[c] ?? '')}" aria-label="${esc(t.headers[c])}, row ${i+1}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="acts"><button class="btn ghost small" id="addR">+ Row</button><button class="btn ghost small" id="addC">+ Column</button></div>
+  <p class="hint">Tap a row number or a column name to rename, insert, move or delete. Check every number against your sheet.${preset().id !== 'custom' && need(preset()).length < preset().cols.length ? ` Only the columns the graph needs are shown. A photo or pasted table can include the others (${esc(preset().cols.filter(c => c[1] === 'no').map(c => c[0]).join(', '))}); they’re read and left out.` : ' Set each column to X axis, Left axis, Right axis or Not plotted.'}</p>`;
+}
+function renderCtl() {
+  const m = S.mode || 'parallel';
+  document.querySelectorAll('#modeSeg button').forEach(b => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-checked', b.dataset.mode === m); });
+  $('gTabsRow').classList.toggle('hide', S.tables.length < 2);
+  $('gTabs').innerHTML = S.tables.map((t,i) => `<button data-t="${i}" class="${i === S.ti ? 'on' : ''}">${esc(t.name)}</button>`).join('');
+}
+function renderBar() {
+  const tab = document.body.dataset.tab;
+  $('bar').innerHTML = tab === 'graph' ? `<button class="btn" id="dl">Download graph</button><button class="btn ghost" id="cp">Copy</button>` : `<button class="btn" data-go="graph">See graph</button>`;
+}
+function renderAll() {
+  const p = preset();
+  $('preset').value = p.id; $('sub').textContent = p.short;
+  $('req').innerHTML = `${esc(p.req)}${p.look ? `<small>${esc(p.look)}</small>` : ''}`;
+  FIELDS.forEach(k => $(k).value = (S.f && S.f[k]) || '');
+  $('xl').placeholder = p.x || 'X axis'; $('y1l').placeholder = p.y1 || 'Left axis'; $('y2l').placeholder = p.y2 || 'Right axis'; $('ctitle').placeholder = p.title || 'Graph title';
+  $('ideal').checked = S.ideal ?? p.ideal;
+  renderCapture(); renderTable(); renderCtl(); renderBar(); updUndo(); draw();
+}
+function go(tab) { document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === tab)); renderBar(); window.scrollTo(0, 0); draw(); }
+
+/* reading tables */
+function setStatus(t, err) { $('status').textContent = t; $('status').className = err ? 'err' : ''; }
+function guessRoles(hs) { const p = preset(), n = s => String(s).toLowerCase().replace(/[^a-z0-9%]/g,'');
+  if (hs.length === p.cols.length && p.id !== 'custom') return p.cols.map(c => c[1]);
+  const r = hs.map((h,i) => { const pc = p.cols.find(c => n(c[0]) && n(h) && (n(h).includes(n(c[0])) || n(c[0]).includes(n(h)))); if (pc) return pc[1];
+    return i === 0 ? 'x' : /\bmA\b|current/i.test(h) ? 'y1' : /pa\b|pascal|pressure|kpa|mv\b|cm\b/i.test(h) ? 'y2' : 'no'; });
+  if (!r.includes('x')) r[0] = 'x'; return r; }
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9%#]/g,'');
+function mapCols(hs, nc) {
+  const p = preset(), full = p.cols, nd = need(p);
+  if (hs.length) { const used = new Set(), idx = nd.map(() => -1);
+    nd.forEach((c,i) => { const j = hs.findIndex((h,k) => !used.has(k) && norm(h) === norm(c[0])); if (j >= 0) { idx[i] = j; used.add(j); } });
+    nd.forEach((c,i) => { if (idx[i] >= 0) return; const a = norm(c[0]); const j = hs.findIndex((h,k) => { const b = norm(h); return !used.has(k) && a.length > 1 && b.length > 1 && (a.includes(b) || b.includes(a)); }); if (j >= 0) { idx[i] = j; used.add(j); } });
+    const xi = nd.findIndex(c => c[1] === 'x');
+    if (idx[xi] >= 0 && idx.some((j,i) => i !== xi && j >= 0)) return idx; }
+  if (nc === full.length) return nd.map(c => full.indexOf(c));
+  if (nc === nd.length) return nd.map((_,i) => i);
+  return null;
+}
+function setTables(list) {
+  const p = preset(); list = (list || []).filter(t => t && t.rows && t.rows.length);
+  if (!list.length) return setStatus('No numbers found. Type them into the table instead.', true);
+  snap();
+  let unsure = false;
+  S.tables = list.map((t,i) => { const name = t.name || p.tabs[i] || `Table ${i+1}`;
+    const rows0 = t.rows.map(r => r.map(v => v == null ? '' : String(v).trim())), hs = (t.headers || []).map(String);
+    const nc = Math.max(hs.length, ...rows0.map(r => r.length)), real = hs.length === nc && hs.some(x => /[a-z]/i.test(x));
+    const idx = p.id === 'custom' ? null : mapCols(real ? hs : [], nc), nd = need(p);
+    if (idx) return {name, headers:nd.map(c => c[0]), roles:nd.map(c => c[1]), rows:rows0.map(r => idx.map(j => j < 0 ? '' : (r[j] ?? '')))};
+    if (p.id !== 'custom') unsure = true;
+    const H2 = real ? hs : Array.from({length:nc}, (_,j) => hs[j] || `Col ${j+1}`);
+    return {name, headers:H2, roles:guessRoles(H2), rows:rows0.map(r => Array.from({length:nc}, (_,j) => r[j] ?? ''))}; });
+  const left = S.tables.findIndex(t => /left/i.test(t.name)); S.ti = left >= 0 ? left : S.tables.length - 1; S.entered = true;
+  renderAll(); setStatus('');
+  toast(unsure ? 'Columns didn’t match the sheet. Set what each column is.' : `Read ${S.tables.length > 1 ? S.tables.length + ' tables' : 'your table'}. Check the numbers.`, true);
+}
+function parseText(txt) {
+  const Ls = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean), rows = [], hdr = [];
+  Ls.forEach(l => { const cells = l.includes('\t') ? l.split('\t') : l.split(/\s{2,}|\s*\|\s*/); const nums = l.match(/-?\d*\.?\d+/g) || [];
+    if (l.includes('\t') && cells.filter(c => isFinite(num(c))).length >= 2) rows.push(cells.map(c => isFinite(num(c)) ? String(num(c)) : c));
+    else if (nums.length >= 2 && !/[a-z]{4,}/i.test(l.replace(/\b(LRV|URV|in|mm|cm|Pa|mA|kg|N)\b/gi,''))) rows.push(nums);
+    else if (!rows.length) hdr.push(cells); });
+  if (!rows.length) return [];
+  const cnt = {}; rows.forEach(r => cnt[r.length] = (cnt[r.length]||0)+1); const nc = +Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  const h = hdr.reverse().find(c => c.length === nc);
+  return [{headers: h || [], rows: rows.filter(r => r.length >= nc).map(r => r.slice(0, nc))}];
+}
+function parseHTML(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  return [...d.querySelectorAll('table')].map(tb => { const R = [...tb.rows].map(r => [...r.cells].map(c => c.textContent.trim()));
+    const di = R.findIndex(r => r.filter(c => isFinite(num(c))).length >= 2); if (di < 0) return null;
+    const body = R.slice(di).filter(r => r.filter(c => isFinite(num(c))).length >= 2).map(r => r.map(c => isFinite(num(c)) ? String(num(c)) : c));
+    const nc = Math.max(...body.map(r => r.length)), h = di > 0 ? R[di-1] : [];
+    return {headers: h.length > nc ? h.slice(h.length - nc) : h, rows: body.map(r => r.length > nc ? r.slice(-nc) : r)}; }).filter(Boolean);
+}
+async function shrink(file) { const bmp = await createImageBitmap(file), s = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width*s); c.height = Math.round(bmp.height*s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); }
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+async function readImage(file) {
+  if (shotURL) URL.revokeObjectURL(shotURL); shotURL = URL.createObjectURL(file);
+  setStatus('Reading your table…'); let img;
+  try { img = await shrink(file); } catch(e) { return setStatus('That file is not a picture this browser can open.', true); }
+  const p = preset();
+  if (OCR_API) try {
+    const image = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(img); });
+    const r = await fetch(OCR_API, {method:'POST', body: JSON.stringify({action:'ocr', mime:'image/jpeg', image, name:p.name, cols:p.cols.map(c => c[0])})});
+    const j = await r.json();
+    if (j && j.ok && j.tables && j.tables.length) return setTables(j.tables);
+    if (j && j.error === 'busy') setStatus('The photo reader is busy. Trying the backup reader…');
+  } catch(e) { setStatus('The photo reader didn’t answer. Trying the backup reader…'); }
+  try { if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    const r = await window.Tesseract.recognize(img, 'eng', {logger: m => m.status === 'recognizing text' && setStatus(`Reading your table… ${Math.round(m.progress*100)}%`)});
+    const t = parseText(r.data.text); if (t.length && t[0].rows.length) { t[0].name = T().name; return setTables(t); }
+    setStatus('No numbers found in that picture. Try again closer to the table, or type the numbers in.', true);
+  } catch(e) { setStatus('Pictures can’t be read on this page. Type the numbers in, or paste a copied table.', true); }
+  S.entered = true; renderCapture(); renderTable();
+}
+
+/* table actions */
+function menuSheet(title, items) {
+  sheet(s => { s.innerHTML = `<h2>${esc(title)}</h2><div class="menu">${items.map((it,i) => `<button data-mi="${i}"${it.red ? ' class="red"' : ''}>${esc(it.label)}</button>`).join('')}</div><div class="acts"><button class="btn ghost block" data-mi="x">Close</button></div>`;
+    s.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => { closeSheet(); if (b.dataset.mi !== 'x') items[+b.dataset.mi].run(); }); });
+}
+function colMenu(c) {
+  const t = T(), n = t.headers.length, name = t.headers[c] || `Column ${c+1}`, items = [];
+  const move = d => { snap(); [t.headers, t.roles].forEach(a => { [a[c], a[c+d]] = [a[c+d], a[c]]; }); t.rows.forEach(r => { while (r.length < n) r.push(''); [r[c], r[c+d]] = [r[c+d], r[c]]; }); renderTable(); draw(); };
+  if (c > 0) items.push({label:'Move left', run:() => move(-1)});
+  if (c < n - 1) items.push({label:'Move right', run:() => move(1)});
+  items.unshift({label:'Rename column', run:() => sheet(s => { s.innerHTML = `<h2>Rename column</h2><label for="cnIn">Name</label><input id="cnIn" value="${esc(name)}"><div class="acts"><button class="btn ghost" id="cnNo" style="flex:1">Cancel</button><button class="btn" id="cnOk" style="flex:1">Save</button></div>`;
+    const inp = s.querySelector('#cnIn'); inp.focus(); inp.select(); const ok = () => { const v = inp.value.trim(); if (v && v !== name) { snap(); t.headers[c] = v; renderTable(); draw(); } closeSheet(); };
+    s.querySelector('#cnOk').onclick = ok; s.querySelector('#cnNo').onclick = closeSheet; inp.onkeydown = e => { if (e.key === 'Enter') ok(); }; })});
+  items.push({label:'Insert column to the right', run:() => { snap(); t.headers.splice(c+1, 0, `Col ${n+1}`); t.roles.splice(c+1, 0, 'no'); t.rows.forEach(r => r.splice(c+1, 0, '')); renderTable(); draw(); }});
+  if (n > 2) items.push({label:'Delete column', red:true, run:() => { snap(); const wasX = t.roles[c] === 'x'; t.headers.splice(c, 1); t.roles.splice(c, 1); t.rows.forEach(r => r.splice(c, 1));
+    if (wasX && !t.roles.includes('x')) t.roles[0] = 'x'; renderTable(); draw(); toast(`Deleted “${name}”`, true); }});
+  menuSheet(name, items);
+}
+function rowMenu(i) {
+  const t = T(), blank = () => t.headers.map(() => ''), items = [
+    {label:'Insert row above', run:() => { snap(); t.rows.splice(i, 0, blank()); renderTable(); draw(); }},
+    {label:'Insert row below', run:() => { snap(); t.rows.splice(i+1, 0, blank()); renderTable(); draw(); }}];
+  if (t.rows.length > 1) items.push({label:'Delete row', red:true, run:() => { snap(); t.rows.splice(i, 1); renderTable(); draw(); toast(`Deleted row ${i+1}`, true); }});
+  const xi = t.roles.indexOf('x');
+  menuSheet(`Row ${i+1}${xi >= 0 && t.rows[i][xi] !== '' ? ` · ${t.headers[xi]} ${t.rows[i][xi]}` : ''}`, items);
+}
+function tableMenu() {
+  const t = T();
+  sheet(s => { s.innerHTML = `<h2>${esc(t.name)}</h2><div class="menu"><button id="mRen">Rename table</button><button id="mDup">Duplicate table</button><button id="mClr">Clear the readings</button><button id="mDel" class="red">Delete table</button></div><div class="acts"><button class="btn ghost block" id="mClose">Close</button></div>`;
+    s.querySelector('#mClose').onclick = closeSheet;
+    s.querySelector('#mRen').onclick = () => { s.innerHTML = `<h2>Rename table</h2><label for="rnIn">Name</label><input id="rnIn" value="${esc(t.name)}"><div class="acts"><button class="btn ghost" id="rnNo" style="flex:1">Cancel</button><button class="btn" id="rnOk" style="flex:1">Save</button></div>`;
+      const inp = s.querySelector('#rnIn'); inp.focus(); inp.select(); const ok = () => { const v = inp.value.trim(); if (v && v !== t.name) { snap(); T().name = v; renderAll(); } closeSheet(); };
+      s.querySelector('#rnOk').onclick = ok; s.querySelector('#rnNo').onclick = closeSheet; inp.onkeydown = e => { if (e.key === 'Enter') ok(); }; };
+    s.querySelector('#mDup').onclick = () => { snap(); const c = JSON.parse(JSON.stringify(t)); c.name = t.name + ' copy'; S.tables.splice(S.ti + 1, 0, c); S.ti++; closeSheet(); renderAll(); toast('Table duplicated', true); };
+    s.querySelector('#mClr').onclick = () => { snap(); t.rows.forEach(r => r.forEach((_,c) => { if (t.roles[c] !== 'x') r[c] = ''; })); S.entered = true; closeSheet(); renderAll(); toast('Readings cleared', true); };
+    s.querySelector('#mDel').onclick = () => { snap(); const nm = t.name; S.tables.splice(S.ti, 1);
+      if (!S.tables.length) { const p = preset(); S.tables = [blankTable(p, p.tabs[p.tabs.length-1])]; }
+      S.ti = Math.min(S.ti, S.tables.length - 1); closeSheet(); renderAll(); toast(`Deleted “${nm}”`, true); };
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,[data-go],#drop'); if (!b) return;
+  if (b.dataset.go) return go(b.dataset.go);
+  if (b.dataset.t !== undefined) { S.ti = +b.dataset.t; renderTable(); draw(); return; }
+  if (b.dataset.col !== undefined) return colMenu(+b.dataset.col);
+  if (b.dataset.row !== undefined) return rowMenu(+b.dataset.row);
+  if (b.dataset.mode) { if (S.mode !== b.dataset.mode) { snap(); S.mode = b.dataset.mode; renderCtl(); draw(); } return; }
+  const t = T();
+  switch (b.id) {
+    case 'camBtn': return $('camIn').click();
+    case 'pickBtn': case 'drop': return $('pickIn').click();
+    case 'typeBtn': S.entered = true; renderCapture(); renderTable(); { const f = document.querySelector('td input[data-c="0,1"]'); if (f) f.focus(); } return;
+    case 'addT': { snap(); const p = preset(), used = S.tables.map(x => x.name), nm = p.tabs.find(n => !used.includes(n)) || `Table ${S.tables.length+1}`;
+      S.tables.push({name:nm, headers:[...t.headers], roles:[...t.roles], rows:t.rows.map(r => [r[0], ...r.slice(1).map(()=> '')])}); S.ti = S.tables.length-1; renderTable(); draw(); return toast(`Added “${nm}”`, true); }
+    case 'tOpt': return tableMenu();
+    case 'addR': snap(); t.rows.push(t.headers.map(() => '')); renderTable(); return draw();
+    case 'addC': snap(); t.headers.push(`Col ${t.headers.length+1}`); t.roles.push('no'); t.rows.forEach(r => r.push('')); renderTable(); return draw();
+    case 'undo': return undo();
+    case 'redo': return redo();
+    case 'dl': case 'dl2': return download();
+    case 'cp': case 'cp2': return copyImg();
+  }
+});
+document.addEventListener('keydown', e => { if (e.target.id === 'drop' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('pickIn').click(); } });
+['camIn','pickIn'].forEach(id => $(id).onchange = e => { const f = e.target.files[0]; if (f) readImage(f); e.target.value = ''; });
+document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('#drop'); if (d) d.classList.remove('over'); });
+document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('#drop'); if (!d) return; e.preventDefault(); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) readImage(f); });
+document.addEventListener('paste', e => {
+  const cd = e.clipboardData, img = [...cd.items].find(i => i.type.startsWith('image/')), inCell = e.target.closest && e.target.closest('#grid td');
+  if (img) { e.preventDefault(); return readImage(img.getAsFile()); }
+  const html = cd.getData('text/html'), txt = cd.getData('text/plain');
+  if (inCell && !/\t|\n/.test(txt)) return;
+  if (e.target.closest && e.target.closest('input') && !inCell) return;
+  if (html && /<table/i.test(html)) { e.preventDefault(); return setTables(parseHTML(html)); }
+  if (/\d/.test(txt) && /\n/.test(txt)) { e.preventDefault(); const t = parseText(txt); if (t[0]) t[0].name = T().name; setTables(t); }
+});
+const area = $('tableArea');
+area.addEventListener('focusin', e => { if (e.target.matches('#grid input')) pend = JSON.stringify(S); });
+area.addEventListener('input', e => { const d = e.target.dataset, t = T(); if (!d.c && !d.h) return;
+  if (pend) { H.push(pend); if (H.length > 80) H.shift(); F = []; pend = null; updUndo(); }
+  if (d.c) { const [r,c] = d.c.split(',').map(Number); t.rows[r][c] = e.target.value; }
+  if (d.h) t.headers[+d.h] = e.target.value;
+  draw(); });
+area.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.c) { e.preventDefault(); const [r,c] = e.target.dataset.c.split(',').map(Number);
+  const n = document.querySelector(`#grid input[data-c="${r+1},${c}"]`) || document.querySelector(`#grid input[data-c="0,${c+1}"]`); if (n) n.focus(); } });
+area.addEventListener('change', e => { const d = e.target.dataset; if (!d.r) return; snap(); const t = T();
+  if (e.target.value === 'x') t.roles = t.roles.map(v => v === 'x' ? 'no' : v); t.roles[+d.r] = e.target.value; renderTable(); draw(); });
+$('preset').onchange = e => { snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = keep.entered; shotURL = ''; renderAll(); toast('Assessment changed', true); };
+FIELDS.forEach(k => { $(k).addEventListener('focus', () => pend = JSON.stringify(S)); $(k).addEventListener('input', () => { if (pend) { H.push(pend); F = []; pend = null; updUndo(); } S.f = S.f || {}; S.f[k] = $(k).value; draw(); }); });
+['sname','sid'].forEach(k => $(k).addEventListener('input', draw));
+$('ideal').onchange = () => { snap(); S.ideal = $('ideal').checked; draw(); };
+
+/* export */
+async function png() { const W = 1600, Hh = 1000, s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}">${chart(model(), W, Hh, true)}</svg>`;
+  const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); await im.decode();
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh; c.getContext('2d').drawImage(im, 0, 0); return new Promise(r => c.toBlob(r, 'image/png')); }
+const fname = () => { const p = preset(), n = ($('sname').value.split(/[ ,]/)[0] || 'Graph').replace(/[^A-Za-z0-9-]/g,''); return `${n}_${(p.unit || 'Results').replace(/[^A-Za-z0-9]+/g,'_')}_${T().name.replace(/[^A-Za-z0-9]+/g,'_')}.png`.replace(/_+/g,'_'); };
+async function download() { const b = await png(), f = fname();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f; document.body.appendChild(a); a.click(); a.remove(); toast('Graph downloaded'); }
+async function copyImg() { try { const b = await png(); await navigator.clipboard.write([new ClipboardItem({'image/png': b})]); toast('Graph copied. Paste it into your assessment.'); } catch(e) { toast('Copy isn’t allowed here. Use Download.'); } }
+
+renderAll();
+}
+</script>
+</body>
+</html>
