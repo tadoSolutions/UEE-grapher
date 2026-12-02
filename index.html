@@ -70,6 +70,8 @@ input:focus,select:focus{outline:2px solid var(--blue);outline-offset:0;border-c
 @media(max-width:420px){.acts.trio .btn svg{display:none}}
 .link{border:0;background:none;color:var(--blue);font-weight:600;padding:10px 0;font-size:15px}
 .req{border-radius:10px;padding:9px 12px;margin:10px 0 0;font-size:14px;background:#eef4ff;border:1.5px solid #bcd0f7}
+select.need{border:2px solid var(--blue);background:#f7f9ff;color:var(--navy);font-weight:600}
+.pick{border:1.5px dashed #b9c2d6;border-radius:12px;padding:16px;text-align:center;color:var(--mute);font-size:15px;margin:0}
 .req small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
 #status{font-size:14px;margin:10px 0 0;color:var(--mute);min-height:0}
 #status:empty{display:none}
@@ -285,10 +287,10 @@ const ICON = {
 };
 const need = p => p.id === 'custom' ? p.cols : p.cols.filter(c => c[1] !== 'no');
 const blankTable = (p, name) => { const nd = need(p); return {name, headers:nd.map(c=>c[0]), roles:nd.map(c=>c[1]), rows:['0','25','50','75','100'].map(x => nd.map(c => c[1] === 'x' ? x : ''))}; };
-const fresh = id => { const p = P.find(q => q.id === id) || P[1]; return {v:4, preset:p.id, tables:p.tabs.map(n => blankTable(p, n)), ti:p.tabs.length-1, f:{}, mode:'parallel', ideal:null, entered:false}; };
+const fresh = id => { const p = P.find(q => q.id === id) || P[P.length-1]; return {v:4, chosen:!!id, preset:p.id, tables:p.tabs.map(n => blankTable(p, n)), ti:p.tabs.length-1, f:{}, mode:'parallel', ideal:null, entered:false}; };
 let S, H = [], F = [], pend = null, shotURL = '';
 /* tables live in memory only and clear on refresh */
-if (!S || ![2,3,4].includes(S.v) || !S.tables || !S.tables.length) S = fresh('ic38-2');
+if (!S || ![2,3,4].includes(S.v) || !S.tables || !S.tables.length) S = fresh('');
 if (S.v === 2) { const p = P.find(q => q.id === S.preset); // drop columns the graph doesn't need from saved v2 tables
   if (p && p.id !== 'custom') S.tables.forEach(t => { const keep = t.roles.map((r,c) => r !== 'no'); if (keep.every(Boolean)) return;
     t.headers = t.headers.filter((_,c) => keep[c]); t.roles = t.roles.filter((_,c) => keep[c]); t.rows = t.rows.map(r => r.filter((_,c) => keep[c])); });
@@ -445,9 +447,10 @@ function chart(M, W, H, exp) {
 const svgEl = $('svg');
 function draw() {
   const M = model(), W = svgEl.clientWidth, Hh = svgEl.clientHeight;
-  if (W > 0) { svgEl.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svgEl.innerHTML = chart(M, W, Hh, false); }
+  if (W > 0) { svgEl.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svgEl.innerHTML = S.chosen ? chart(M, W, Hh, false) : `<rect width="${W}" height="${Hh}" fill="#fff"/><text x="${W/2}" y="${Hh/2}" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" fill="#98a2b3">Select your assessment to start</text>`; }
   $('modeRow').classList.toggle('hide', !(M.sec && M.s2.length));
   $('idealRow').classList.toggle('hide', !(M.mA && M.pct) || M.t.headers.some((hd,c) => M.t.roles[c] === 'y1' && /ideal/i.test(hd)));
+  if (!S.chosen) { $('scaleNote').innerHTML = 'Select your assessment, then add your readings.'; $('modeRow').classList.add('hide'); $('idealRow').classList.add('hide'); $('errWrap').innerHTML = ''; return; }
   $('scaleNote').innerHTML = M.note || (M.ser.length ? 'Set a column to <b>Right axis</b> on the Results tab to add a second scale.' : 'Add your readings on the Results tab to draw the graph.');
   const ref = M.s1.find(s => !s.dash && /mA/i.test(s.h));
   if (M.mA && M.pct && ref) { const e = M.xs.map((x,i) => isFinite(x) && isFinite(ref.ys[i]) ? [x, (ref.ys[i] - (4 + 0.16*x))/16*100] : null).filter(Boolean);
@@ -479,8 +482,9 @@ document.addEventListener('touchend', e => {
 document.addEventListener('touchcancel', () => { sw = null; }, {passive: true});
 
 /* results card */
-$('preset').innerHTML = P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+$('preset').innerHTML = '<option value="" disabled>Select your assessment…</option>' + P.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
 function renderCapture() {
+  if (!S.chosen) { $('capture').innerHTML = `<p class="pick">Select your assessment above to add your results.</p>${coarse ? '' : `<div class="acts"><button class="btn ghost" id="getBtn">${ICON.phone}Get from phone</button></div>`}`; return; }
   const big = !hasData() && !S.entered;
   if (big) $('capture').innerHTML = coarse
     ? `<button class="btn block cam" id="camBtn">${ICON.cam}Take a photo of your results table</button><p class="hint">Hold the phone flat over the sheet so the whole table is in the picture.</p><div class="grid2" style="margin-top:12px"><button class="btn ghost" id="pickBtn">${ICON.img}Screenshot</button><button class="btn ghost" id="typeBtn">Type it in</button></div>`
@@ -489,6 +493,7 @@ function renderCapture() {
 }
 function renderTable() {
   renderCtl();
+  if (!S.chosen) { $('tableArea').innerHTML = ''; return; }
   if (!hasData() && !S.entered) { $('tableArea').innerHTML = ''; return; }
   const t = T();
   $('tableArea').innerHTML = `<div class="chips">${S.tables.map((x,i) => `<button class="chip${i === S.ti ? ' on' : ''}" data-t="${i}">${esc(x.name)}</button>`).join('')}<button class="chip add" id="addT">+ Table</button><button class="chip opt" id="tOpt" aria-label="Options for table ${esc(t.name)}">${ICON.dots}Options</button></div>
@@ -509,8 +514,9 @@ function renderBar() {
 }
 function renderAll() {
   const p = preset();
-  $('preset').value = p.id; $('sub').textContent = p.short;
-  $('req').innerHTML = `${esc(p.req)}${p.look ? `<small>${esc(p.look)}</small>` : ''}`;
+  $('preset').value = S.chosen ? p.id : ''; $('preset').classList.toggle('need', !S.chosen);
+  $('sub').textContent = S.chosen ? p.short : 'Select your assessment';
+  $('req').innerHTML = S.chosen ? `${esc(p.req)}${p.look ? `<small>${esc(p.look)}</small>` : ''}` : 'Choose the practical you are graphing. The table, axes and graph title are set up for it.';
   FIELDS.forEach(k => $(k).value = (S.f && S.f[k]) || '');
   $('xl').placeholder = p.x || 'X axis'; $('y1l').placeholder = p.y1 || 'Left axis'; $('y2l').placeholder = p.y2 || 'Right axis'; $('ctitle').placeholder = p.title || 'Graph title';
   $('ideal').checked = S.ideal ?? p.ideal;
@@ -540,6 +546,7 @@ function mapCols(hs, nc) {
   return null;
 }
 function setTables(list) {
+  if (needPick()) return;
   const p = preset(); list = (list || []).filter(t => t && t.rows && t.rows.length);
   if (!list.length) return setStatus('No numbers found. Type them into the table instead.', true);
   snap();
@@ -579,7 +586,9 @@ async function shrink(file) { const bmp = await createImageBitmap(file), s = Mat
   c.width = Math.round(bmp.width*s); c.height = Math.round(bmp.height*s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); }
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+function needPick() { if (S.chosen) return false; toast('Select your assessment first.'); go('res'); $('preset').focus(); return true; }
 async function readImage(file) {
+  if (needPick()) return;
   if (shotURL) URL.revokeObjectURL(shotURL); shotURL = URL.createObjectURL(file);
   setStatus('Reading your table…'); let img;
   try { img = await shrink(file); } catch(e) { return setStatus('That file is not a picture this browser can open.', true); }
@@ -689,7 +698,7 @@ area.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.datase
   const n = document.querySelector(`#grid input[data-c="${r+1},${c}"]`) || document.querySelector(`#grid input[data-c="0,${c+1}"]`); if (n) n.focus(); } });
 area.addEventListener('change', e => { const d = e.target.dataset; if (!d.r) return; snap(); const t = T();
   if (e.target.value === 'x') t.roles = t.roles.map(v => v === 'x' ? 'no' : v); t.roles[+d.r] = e.target.value; renderTable(); draw(); });
-$('preset').onchange = e => { snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = keep.entered; shotURL = ''; renderAll(); toast('Assessment changed', true); };
+$('preset').onchange = e => { const was = S.chosen; snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = was && keep.entered; shotURL = ''; renderAll(); if (was) toast('Assessment changed', true); };
 FIELDS.forEach(k => { $(k).addEventListener('focus', () => pend = JSON.stringify(S)); $(k).addEventListener('input', () => { if (pend) { H.push(pend); F = []; pend = null; updUndo(); } S.f = S.f || {}; S.f[k] = $(k).value; draw(); }); });
 ['sname','sid'].forEach(k => $(k).addEventListener('input', draw));
 $('squal').innerHTML = '<option value="">Choose your qualification</option>' + QUALS.map(q => `<option value="${q[0]}">${esc(q[2])}</option>`).join('');
@@ -702,7 +711,7 @@ async function png() { const W = 1600, Hh = 1000, s = `<svg xmlns="http://www.w3
   const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); await im.decode();
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; c.getContext('2d').drawImage(im, 0, 0); return new Promise(r => c.toBlob(r, 'image/png')); }
 const fname = () => { const p = preset(), n = ($('sname').value.split(/[ ,]/)[0] || 'Graph').replace(/[^A-Za-z0-9-]/g,''); return `${n}_${(p.unit || 'Results').replace(/[^A-Za-z0-9]+/g,'_')}_${T().name.replace(/[^A-Za-z0-9]+/g,'_')}.png`.replace(/_+/g,'_'); };
-async function download() { const b = await png(), f = fname();
+async function download() { if (needPick()) return; const b = await png(), f = fname();
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f; document.body.appendChild(a); a.click(); a.remove(); toast('Graph downloaded'); }
 /* Phone → laptop: the phone sends its tables and settings (not the picture) to the Apps Script cache for 20 minutes
    and shows a 5-character code; the laptop types the code and draws the same graph. */
@@ -744,13 +753,13 @@ function getFromPhone() {
         if (!j.ok) { msg.textContent = j.error === 'not_found' ? 'No graph with that code. Check it, or send again from your phone (codes last 20 minutes).' : 'Couldn’t get it just now. Try again.'; ok.disabled = false; return; }
         const d = JSON.parse(j.data), n = d && d.S;
         if (!n || !P.some(q => q.id === n.preset) || !Array.isArray(n.tables) || !n.tables.length || !n.tables.every(t => Array.isArray(t.headers) && Array.isArray(t.roles) && Array.isArray(t.rows))) throw new Error('bad');
-        snap(); S = {v:4, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, entered:true};
+        snap(); S = {v:4, chosen:true, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, entered:true};
         $('sname').value = String(d.name || '').slice(0, 80); $('sid').value = String(d.sid || '').slice(0, 30); $('squal').value = QUALS.some(q => q[0] === d.qual) ? d.qual : ''; setIdMode(d.idMode === 'qual' ? 'qual' : 'id');
         closeSheet(); renderAll(); toast('Graph received from your phone.', true);
       } catch(e) { msg.textContent = 'Couldn’t read that graph. Send it again from your phone.'; ok.disabled = false; } };
     ok.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; });
 }
-async function copyImg() { try { const b = await png(); await navigator.clipboard.write([new ClipboardItem({'image/png': b})]); toast('Graph copied. Paste it into your assessment.'); } catch(e) { toast('Copy isn’t allowed here. Use Download.'); } }
+async function copyImg() { if (needPick()) return; try { const b = await png(); await navigator.clipboard.write([new ClipboardItem({'image/png': b})]); toast('Graph copied. Paste it into your assessment.'); } catch(e) { toast('Copy isn’t allowed here. Use Download.'); } }
 
 renderAll();
 }
