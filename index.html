@@ -103,7 +103,7 @@ td.rn{background:#fbfcfe}
 .chk{display:flex;gap:10px;align-items:center;font-size:15px;margin-top:14px;color:var(--ink);font-weight:500}
 .chk input{width:22px;height:22px;flex:none;accent-color:var(--blue)}
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:18;justify-content:center}
-.bar .btn{flex:1;max-width:360px}
+.bar .btn{flex:1;max-width:360px;white-space:nowrap;padding-left:10px;padding-right:10px}
 .toast{position:fixed;left:50%;width:max-content;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1c2230;color:#fff;border-radius:12px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;font-size:14.5px;z-index:40;max-width:calc(100% - 24px);box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .toast button{border:0;background:none;color:#9db7f5;font-weight:700;padding:10px 12px;min-height:40px}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -259,6 +259,8 @@ const FIELDS = ['ctitle','xl','y1l','y2l','pmin','pmax','pstep'];
 const ICON = {
  cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>',
  img:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>',
+ phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></svg>',
+ send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M1.5 20h21"/><path d="M12 7v6M9 10l3 3 3-3"/></svg>',
  dots:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
 };
 const need = p => p.id === 'custom' ? p.cols : p.cols.filter(c => c[1] !== 'no');
@@ -441,8 +443,8 @@ function renderCapture() {
   const big = !hasData() && !S.entered;
   if (big) $('capture').innerHTML = coarse
     ? `<button class="btn block cam" id="camBtn">${ICON.cam}Take a photo of your results table</button><p class="hint">Hold the phone flat over the sheet so the whole table is in the picture.</p><div class="grid2" style="margin-top:12px"><button class="btn ghost" id="pickBtn">${ICON.img}Screenshot</button><button class="btn ghost" id="typeBtn">Type it in</button></div>`
-    : `<div class="drop" id="drop" tabindex="0" role="button"><b>Drop a photo or screenshot of your table here</b><span>or press Ctrl+V to paste one. A table copied from AssessApp or Excel pastes too.</span></div><div class="acts"><button class="btn ghost" id="pickBtn">${ICON.img}Choose an image</button><button class="btn ghost" id="typeBtn">Type the numbers in</button></div>`;
-  else $('capture').innerHTML = `<div class="shot">${shotURL ? `<img src="${shotURL}" alt="Your photo">` : ''}<div class="acts" style="margin:0">${coarse ? `<button class="btn ghost small" id="camBtn">${ICON.cam}Retake photo</button>` : ''}<button class="btn ghost small" id="pickBtn">${ICON.img}${coarse ? 'Screenshot' : 'Read another image'}</button></div></div>${coarse ? '' : '<p class="hint">You can also paste a screenshot or a copied table with Ctrl+V.</p>'}`;
+    : `<div class="drop" id="drop" tabindex="0" role="button"><b>Drop a photo or screenshot of your table here</b><span>or press Ctrl+V to paste one. A table copied from AssessApp or Excel pastes too.</span></div><div class="acts"><button class="btn ghost" id="pickBtn">${ICON.img}Choose an image</button><button class="btn ghost" id="typeBtn">Type the numbers in</button><button class="btn ghost" id="getBtn">${ICON.phone}Get from phone</button></div>`;
+  else $('capture').innerHTML = `<div class="shot">${shotURL ? `<img src="${shotURL}" alt="Your photo">` : ''}<div class="acts" style="margin:0">${coarse ? `<button class="btn ghost small" id="camBtn">${ICON.cam}Retake photo</button>` : ''}<button class="btn ghost small" id="pickBtn">${ICON.img}${coarse ? 'Screenshot' : 'Read another image'}</button>${coarse ? '' : `<button class="btn ghost small" id="getBtn">${ICON.phone}Get from phone</button>`}</div></div>${coarse ? '' : '<p class="hint">You can also paste a screenshot or a copied table with Ctrl+V.</p>'}`;
 }
 function renderTable() {
   renderCtl();
@@ -462,7 +464,7 @@ function renderCtl() {
 }
 function renderBar() {
   const tab = document.body.dataset.tab;
-  $('bar').innerHTML = tab === 'graph' ? `<button class="btn" id="dl">Download graph</button><button class="btn ghost" id="cp">Copy</button>` : `<button class="btn" data-go="graph">See graph</button>`;
+  $('bar').innerHTML = tab === 'graph' ? `<button class="btn" id="dl">Download graph</button>${coarse ? `<button class="btn ghost" id="sendBtn">${ICON.send}Send to laptop</button>` : '<button class="btn ghost" id="cp">Copy</button>'}` : `<button class="btn" data-go="graph">See graph</button>`;
 }
 function renderAll() {
   const p = preset();
@@ -615,6 +617,8 @@ document.addEventListener('click', e => {
     case 'redo': return redo();
     case 'dl': case 'dl2': return download();
     case 'cp': case 'cp2': return copyImg();
+    case 'sendBtn': return sendToLaptop();
+    case 'getBtn': return getFromPhone();
   }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'drop' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('pickIn').click(); } });
@@ -654,6 +658,52 @@ async function png() { const W = 1600, Hh = 1000, s = `<svg xmlns="http://www.w3
 const fname = () => { const p = preset(), n = ($('sname').value.split(/[ ,]/)[0] || 'Graph').replace(/[^A-Za-z0-9-]/g,''); return `${n}_${(p.unit || 'Results').replace(/[^A-Za-z0-9]+/g,'_')}_${T().name.replace(/[^A-Za-z0-9]+/g,'_')}.png`.replace(/_+/g,'_'); };
 async function download() { const b = await png(), f = fname();
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f; document.body.appendChild(a); a.click(); a.remove(); toast('Graph downloaded'); }
+/* Phone → laptop: the phone sends its tables and settings (not the picture) to the Apps Script cache for 20 minutes
+   and shows a 5-character code; the laptop types the code and draws the same graph. */
+const SITE = 'tadosolutions.github.io/results-grapher';
+async function sendToLaptop() {
+  if (!hasData()) return toast('Add your readings first.');
+  if (!OCR_API) return shareImg();
+  const btn = $('sendBtn'); if (btn) btn.disabled = true;
+  try {
+    const data = JSON.stringify({v:1, S, name:$('sname').value, sid:$('sid').value});
+    const j = await (await fetch(OCR_API, {method:'POST', body: JSON.stringify({action:'put', data})})).json();
+    if (!j.ok) throw new Error(j.error || 'failed');
+    const canShare = !!(navigator.canShare && window.File && navigator.canShare({files:[new File([''], 'g.png', {type:'image/png'})]}));
+    sheet(s => { s.innerHTML = `<h2>Send to your laptop</h2><p class="hint" style="font-size:15px;margin:0 0 4px">On your laptop:</p>
+      <ol style="margin:0 0 12px 20px;padding:0;font-size:15.5px;line-height:1.5"><li>Open <b style="white-space:nowrap">tadosolutions.github.io/</b><wbr><b style="white-space:nowrap">results-grapher</b></li><li>Click <b>Get from phone</b> and type this code:</li></ol>
+      <div style="font:800 44px/1.1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-align:center;color:var(--navy);background:#eef4ff;border-radius:12px;padding:16px 8px">${esc(j.code)}</div>
+      <p class="hint" style="text-align:center">The code works for ${esc(j.minutes || 20)} minutes.</p>
+      <div class="acts">${canShare ? '<button class="btn ghost" id="shImg" style="flex:1">Share the image instead</button>' : ''}<button class="btn" data-close style="flex:1">Done</button></div>`;
+      s.querySelector('[data-close]').onclick = closeSheet; const sh = s.querySelector('#shImg'); if (sh) sh.onclick = () => { closeSheet(); shareImg(); }; });
+  } catch(e) { toast('Couldn’t send just now. Try again, or use Download.'); }
+  if (btn) btn.disabled = false;
+}
+async function shareImg() {
+  try { const f = new File([await png()], fname(), {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[f]})) return await navigator.share({files:[f], title:'Results graph'});
+  } catch(e) { if (e && e.name === 'AbortError') return; }
+  download();
+}
+function getFromPhone() {
+  sheet(s => { s.innerHTML = `<h2>Get from phone</h2><p class="hint" style="font-size:15px;margin:0">On your phone, open the graph and tap <b>Send to laptop</b>. Type the code it shows.</p>
+    <label for="hoIn">Code</label><input id="hoIn" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" style="font:700 26px ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;text-align:center">
+    <p class="hint" id="hoMsg" role="status"></p><div class="acts"><button class="btn ghost" data-close style="flex:1">Cancel</button><button class="btn" id="hoOk" style="flex:1">Get graph</button></div>`;
+    const inp = s.querySelector('#hoIn'), msg = s.querySelector('#hoMsg'), ok = s.querySelector('#hoOk');
+    s.querySelector('[data-close]').onclick = closeSheet;
+    const go = async () => { const code = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length !== 5) { msg.textContent = 'The code has 5 letters and numbers.'; return; }
+      ok.disabled = true; msg.textContent = 'Getting your graph…';
+      try { const j = await (await fetch(OCR_API, {method:'POST', body: JSON.stringify({action:'get', code})})).json();
+        if (!j.ok) { msg.textContent = j.error === 'not_found' ? 'No graph with that code. Check it, or send again from your phone (codes last 20 minutes).' : 'Couldn’t get it just now. Try again.'; ok.disabled = false; return; }
+        const d = JSON.parse(j.data), n = d && d.S;
+        if (!n || !P.some(q => q.id === n.preset) || !Array.isArray(n.tables) || !n.tables.length || !n.tables.every(t => Array.isArray(t.headers) && Array.isArray(t.roles) && Array.isArray(t.rows))) throw new Error('bad');
+        snap(); S = {v:4, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, entered:true};
+        $('sname').value = String(d.name || '').slice(0, 80); $('sid').value = String(d.sid || '').slice(0, 30);
+        closeSheet(); renderAll(); toast('Graph received from your phone.', true);
+      } catch(e) { msg.textContent = 'Couldn’t read that graph. Send it again from your phone.'; ok.disabled = false; } };
+    ok.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+}
 async function copyImg() { try { const b = await png(); await navigator.clipboard.write([new ClipboardItem({'image/png': b})]); toast('Graph copied. Paste it into your assessment.'); } catch(e) { toast('Copy isn’t allowed here. Use Download.'); } }
 
 renderAll();
