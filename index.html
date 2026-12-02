@@ -396,6 +396,28 @@ function model() {
 /* chart */
 const tw = (s, size) => String(s).length * size * 0.56;
 function wrapText(s, max) { const L = ['']; String(s).split(' ').forEach(w => { const c = (L[L.length-1] + ' ' + w).trim(); if (c.length > max && L[L.length-1]) L.push(w); else L[L.length-1] = c; }); return L; }
+/* Chart titles: one line if it fits; otherwise break before a preposition ("… Readings / at Different Water Levels"),
+   never leave "and"/"of"/"the" at a line end, and keep the first line the longest (inverted pyramid). */
+const PREP = new Set(['at','in','on','of','for','across','against','vs','vs.','versus','with','from','to','by','during','over','under','per','between','through']);
+const WEAK = new Set(['and','or','the','a','an','&']);
+function wrapTitle(s, max) {
+  const w = String(s).split(' ').filter(Boolean), n = w.length, L = (a, b) => w.slice(a, b).join(' ').length;
+  if (!n || L(0, n) <= max) return [w.join(' ')];
+  const score = br => { let sc = 0;
+    for (let k = 0; k < br.length - 1; k++) { const len = L(br[k], br[k + 1]); if (len > max) return Infinity;
+      if (k) { const prev = L(br[k - 1], br[k]), first = w[br[k]].toLowerCase(), last = w[br[k] - 1].toLowerCase();
+        sc += Math.abs(prev - len) + (len > prev ? (len - prev) * 2 : 0);
+        if (PREP.has(first)) sc -= max * 0.6; else if (first === 'and' || first === 'or') sc -= max * 0.5;
+        if (WEAK.has(last) || PREP.has(last)) sc += max; } }
+    return sc; };
+  let best = null;
+  for (let lines = 2; lines <= 4 && !best; lines++) {
+    const rec = (br, start, left) => { if (!left) { const b = [...br, n], v = score(b); if (v < (best ? best.v : Infinity)) best = {b, v}; return; }
+      for (let i = start; i <= n - left; i++) rec([...br, i], i + 1, left - 1); };
+    rec([0], 1, lines - 1);
+  }
+  return best ? best.b.slice(0, -1).map((a, k) => w.slice(a, best.b[k + 1]).join(' ')) : wrapText(s, max);
+}
 function chart(M, W, H, exp) {
   const fs = exp ? 23 : Math.max(11.5, Math.min(14.5, W / 46)), small = !exp && W < 520, pad = exp ? 70 : Math.max(16, W * 0.045);
   const C1 = ['#e8711a','#a8470a'], C2 = ['#0b4f4a','#2a8c82'], C1d = '#f0a25e', C2d = '#6fb5aa', INK = '#1c2230', MUTE = '#5b6577';
@@ -413,7 +435,7 @@ function chart(M, W, H, exp) {
     y += hs * 2.35 + fs * 1.9;
   } else y += fs * 0.4;
   const tf = fs * (small ? 1.12 : 1.28), title = (S.f.ctitle || M.p.title || `${M.y1l}${twoAx ? ' and ' + M.y2l : ''} vs ${M.xl}`) + (M.t.name && M.t.name !== 'Results' ? ` (${M.t.name.trim().replace(/\s+/g, ' ')})` : '');
-  const tl = wrapText(title, Math.floor((W - 2*pad) / (tf * 0.56))).slice(0, 3);
+  const tl = wrapTitle(title, Math.floor((W - 2*pad) / (tf * 0.56))).slice(0, 4);
   tl.forEach((l, i) => o += `<text x="${W/2}" y="${y + tf*(0.85 + i*1.25)}" text-anchor="middle" font-size="${tf}" font-weight="700">${esc(l)}</text>`);
   y += tf * (0.85 + (tl.length - 1) * 1.25) + fs * 1.5;
   const lf = fs * 0.9, items = [...series].sort((a,b) => (a.ax > b.ax) - (a.ax < b.ax) || a.dash - b.dash).map(s => { const lab = s.h; return {...s, lab, w: String(lab).length * lf * 0.53 + lf * 2.7}; });
