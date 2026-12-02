@@ -7,7 +7,7 @@ assessment asks for: % of range on the x axis, mA on the left axis and the proce
 on a right axis scaled so straight, correct results run parallel.
 
 - Single page (`index.html`), no build step. Tables live in memory only and clear on refresh.
-- Photo reading: the page posts the photo to an Apps Script web app (source kept outside this repo)
+- Photo reading: the page posts the photo to an Apps Script web app (source in `apps-script/`, deployed from the user's Google account)
   that asks Gemini to read the table. The Gemini key lives only in the script's properties.
   Set the web app address in `OCR_API` near the top of the script in `index.html`.
   If it is empty, busy or unreachable, the page falls back to Tesseract.js in the browser.
