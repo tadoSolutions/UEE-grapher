@@ -82,7 +82,7 @@ select.need{border:2px solid var(--blue);background:#f7f9ff;color:var(--navy);fo
 .pick{border:1.5px dashed #b9c2d6;border-radius:12px;padding:16px;text-align:center;color:var(--mute);font-size:15px;margin:0}
 .req small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
 #status{font-size:14px;margin:10px 0 0;color:var(--mute);min-height:0}
-#status:empty{display:none}
+#status:empty,#profNote:empty{display:none}
 #status.err{color:var(--err)}
 .shot{display:flex;gap:10px;align-items:center;margin-top:10px}
 .shot img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
@@ -226,6 +226,9 @@ details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
         <p class="hint" style="margin-bottom:8px">Leave a box empty to use the suggested value (shown in grey).</p>
       </div>
       <label class="sw" id="idealRow"><input type="checkbox" id="ideal" role="switch"><span class="trk" aria-hidden="true"></span>Ideal 4–20 mA line</label>
+      <div class="crow hide" id="profRow" style="margin-top:4px"><span class="lab">Ideal shape</span><div class="seg" id="profSeg" role="radiogroup" aria-label="Shape of the ideal 4–20 mA line"><button data-prof="lin" role="radio">Straight</button><button data-prof="sq" role="radio" title="DP across an orifice: mA rises with flow squared">Square law</button><button data-prof="sqrt" role="radio">Square root</button></div></div>
+      <p class="meta" id="profNote" style="margin:-4px 0 6px"></p>
+      <label class="sw hide" id="smoothRow"><input type="checkbox" id="smooth" role="switch" checked><span class="trk" aria-hidden="true"></span>Smooth curved lines</label>
       <p class="meta" id="scaleNote"></p>
       <p class="meta hide" id="chkG" style="color:#a3520a"></p>
       <div id="errWrap"></div>
@@ -347,6 +350,40 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet()
 const fit = (xs, ys) => { const p = xs.map((x,i)=>[x,ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)); const n = p.length; if (n < 2) return null;
   const mx = p.reduce((s,q)=>s+q[0],0)/n, my = p.reduce((s,q)=>s+q[1],0)/n; let sxy = 0, sxx = 0; p.forEach(([a,b]) => { sxy += (a-mx)*(b-my); sxx += (a-mx)**2; });
   if (!sxx) return null; const m = sxy/sxx; return {m, b: my - m*mx}; };
+/* quadratic least squares (x centred and scaled for accuracy); returns y(x) or null */
+const qfit = (xs, ys) => { const p = xs.map((x,i)=>[x,ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)); if (p.length < 3) return null;
+  const c = p.reduce((s,q)=>s+q[0],0)/p.length, sc = Math.max(...p.map(q => Math.abs(q[0]-c))) || 1, S4 = Array(5).fill(0), Sy = [0,0,0];
+  p.forEach(([x,y]) => { const u = (x-c)/sc; for (let k = 0; k < 5; k++) S4[k] += u**k; for (let k = 0; k < 3; k++) Sy[k] += y*u**k; });
+  const A = [[S4[0],S4[1],S4[2],Sy[0]],[S4[1],S4[2],S4[3],Sy[1]],[S4[2],S4[3],S4[4],Sy[2]]];
+  for (let i = 0; i < 3; i++) { let m = i; for (let r = i+1; r < 3; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r; [A[i],A[m]] = [A[m],A[i]];
+    if (Math.abs(A[i][i]) < 1e-12) return null; for (let r = 0; r < 3; r++) if (r !== i) { const f = A[r][i]/A[i][i]; for (let k = i; k < 4; k++) A[r][k] -= f*A[i][k]; } }
+  const a = A[0][3]/A[0][0], b = A[1][3]/A[1][1], q = A[2][3]/A[2][2]; return x => { const u = (x-c)/sc; return a + b*u + q*u*u; }; };
+const linF = (xs, ys) => { const f = fit(xs, ys); return f && (x => f.m*x + f.b); };
+/* y = a + b·g(x) for a transformed x (g = x², √x) */
+const tfit = (xs, ys, g) => { const f = fit(xs.map(g), ys); return f && (x => f.m*g(x) + f.b); };
+const shapes = (xs, ys, quad) => [linF(xs, ys), tfit(xs, ys, x => x*x), tfit(xs, ys, x => x >= 0 ? Math.sqrt(x) : NaN), quad ? qfit(xs, ys) : null].filter(Boolean);
+/* a series is curved (e.g. DP across an orifice) when a curve follows it much better than a straight line */
+const isCurved = (xs, ys) => { const p = xs.map((x,i)=>[x,ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)); if (p.length < 4) return false;
+  const X = p.map(q=>q[0]), Y = p.map(q=>q[1]), span = Math.max(...Y) - Math.min(...Y); if (!(span > 0)) return false;
+  const res = f => f ? Math.max(...p.map(([x,y]) => Math.abs(y - f(x)))) : Infinity, [l, ...cv] = shapes(X, Y, p.length >= 5).map(res);
+  return l > 0.03*span && Math.min(...cv.map(v => isFinite(v) ? v : Infinity)) < 0.4*l; };
+/* ideal 4–20 mA shapes: straight, square law (DP transmitter across an orifice, no square-root extraction) and square root */
+const PROF = {lin:['Straight', u => u], sq:['Square law', u => u*u], sqrt:['Square root', u => Math.sqrt(Math.max(0,u))]};
+const idealMA = (x, pr) => 4 + 16*PROF[pr][1](x/100);
+function autoProf(xs, ys) { const p = xs.map((x,i)=>[x,ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)); if (p.length < 3) return 'lin';
+  // largest error, ignoring the single worst reading when there are 4+ (so one misread can't change the shape)
+  const err = k => p.map(([x,y]) => Math.abs(y - idealMA(x,k))).sort((a,b) => b-a)[p.length >= 4 ? 1 : 0], e = {lin:err('lin'), sq:err('sq'), sqrt:err('sqrt')};
+  const best = e.sq < e.sqrt ? 'sq' : 'sqrt'; return e.lin > 0.4 && e[best] < 0.5*e.lin ? best : 'lin'; }
+/* smooth curve through every point without overshoot (monotone cubic, Fritsch–Carlson), as SVG path data */
+function smoothPath(P) { const n = P.length; if (n < 3 || P.some((p,i) => i && p[0] - P[i-1][0] < 1e-6)) return null;
+  const h = [], d = [], m = Array(n); for (let i = 0; i < n-1; i++) { h.push(P[i+1][0]-P[i][0]); d.push((P[i+1][1]-P[i][1])/h[i]); }
+  const end = (h0, h1, d0, d1) => { let v = ((2*h0+h1)*d0 - h0*d1)/(h0+h1); if (Math.sign(v) !== Math.sign(d0)) v = 0; else if (Math.sign(d0) !== Math.sign(d1) && Math.abs(v) > 3*Math.abs(d0)) v = 3*d0; return v; };
+  m[0] = end(h[0], h[1], d[0], d[1]); m[n-1] = end(h[n-2], h[n-3], d[n-2], d[n-3]);
+  for (let i = 1; i < n-1; i++) m[i] = d[i-1]*d[i] <= 0 ? 0 : (h[i]*d[i-1] + h[i-1]*d[i])/(h[i-1]+h[i]);
+  for (let i = 0; i < n-1; i++) { if (!d[i]) { m[i] = m[i+1] = 0; continue; } const a = m[i]/d[i], b = m[i+1]/d[i], s = a*a + b*b; if (s > 9) { const t = 3/Math.sqrt(s); m[i] = t*a*d[i]; m[i+1] = t*b*d[i]; } }
+  const f = v => v.toFixed(1); let o = `M${f(P[0][0])},${f(P[0][1])}`;
+  for (let i = 0; i < n-1; i++) { const k = h[i]/3; o += `C${f(P[i][0]+k)},${f(P[i][1]+m[i]*k)} ${f(P[i+1][0]-k)},${f(P[i+1][1]-m[i+1]*k)} ${f(P[i+1][0])},${f(P[i+1][1])}`; }
+  return o; }
 const niceStep = r => { if (!(r > 0)) return 1; const e = 10 ** Math.floor(Math.log10(r)), f = r / e; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e; };
 const niceRange = (lo, hi, n = 6) => { if (!isFinite(lo) || !isFinite(hi)) return [0,1,0.2]; if (lo === hi) { lo -= 1; hi += 1; } if (lo > 0 && lo < 0.5*hi) lo = 0; const st = niceStep((hi-lo)/n); return [Math.floor(lo/st)*st, Math.ceil(hi/st)*st, st]; };
 const fmt = (v, st) => { const d = st >= 1 || !st ? 0 : Math.min(4, (String(+(+st).toPrecision(6)).split('.')[1] || '').length); return (Math.abs(v) < 1e-9 ? 0 : v).toLocaleString('en-AU', {minimumFractionDigits:d, maximumFractionDigits:d}); };
@@ -362,8 +399,11 @@ function model() {
   const xl = f.xl || p.x || (t.headers[xi] ?? ''), y1l = f.y1l || p.y1 || (ser.find(s=>s.ax==='y1')?.h ?? ''), y2l = f.y2l || p.y2 || (ser.find(s=>s.ax==='y2')?.h ?? '');
   const pct = xs.filter(isFinite).every(x => x >= -5 && x <= 105);
   const mA = isMA(y1l) || ser.some(s => s.ax==='y1' && /mA/.test(s.h));
-  const ideal = S.ideal ?? p.ideal;
-  if (ideal && pct && mA && ser.length && !ser.some(s => s.ax==='y1' && /ideal/i.test(s.h))) ser.unshift({h:'Ideal 4–20 mA', ax:'y1', ys:xs.map(x => isFinite(x) ? 4 + 0.16*x : NaN), dash:true});
+  const ideal = S.ideal ?? p.ideal, mref = ser.find(s => s.ax==='y1' && !s.dash && /mA/i.test(s.h));
+  ser.forEach(s => { s.curved = !s.dash && isCurved(xs, s.ys); });
+  const autoP = mref ? autoProf(xs, mref.ys) : 'lin', prof = PROF[S.prof] ? S.prof : autoP;
+  if (ideal && pct && mA && ser.length && !ser.some(s => s.ax==='y1' && /ideal/i.test(s.h)))
+    ser.unshift({h:'Ideal 4–20 mA' + (prof === 'lin' ? '' : ` (${PROF[prof][0].toLowerCase()})`), ax:'y1', ys:xs.map(x => isFinite(x) ? idealMA(x, prof) : NaN), dash:true, fn: prof === 'lin' ? null : x => idealMA(x, prof)});
   const s1 = ser.filter(s=>s.ax==='y1'), s2 = ser.filter(s=>s.ax==='y2');
   const fx = xs.filter(isFinite), xr = fx.length > 1 ? [Math.min(...fx), Math.max(...fx)] : [0,100];
   const v1 = s1.flatMap(s=>s.ys).filter(isFinite), v2 = s2.flatMap(s=>s.ys).filter(isFinite);
@@ -375,7 +415,7 @@ function model() {
   let sec = null, note = '';
   if (s2.length && v2.length) {
     const mode = S.mode || 'parallel', ref2 = s2.find(s => s.dash && fit(xs,s.ys)) || s2.find(s => fit(xs,s.ys));
-    const ref1 = mA && pct ? {m:0.16, b:4} : fit(xs, (s1.find(s=>!s.dash && fit(xs,s.ys)) || s1[0] || {ys:[]}).ys);
+    const X5 = [0,25,50,75,100], ref1 = mA && pct ? fit(X5, X5.map(x => idealMA(x, prof))) : fit(xs, (s1.find(s=>!s.dash && fit(xs,s.ys)) || s1[0] || {ys:[]}).ys);
     const f2 = ref2 && fit(xs, ref2.ys), lo = Math.min(...v2), hi = Math.max(...v2);
     let k = f2 && ref1 && ref1.m ? Math.abs(f2.m / ref1.m) : NaN, k0 = NaN, smin, span = k*(pmax-pmin), how = mode;
     if (mode !== 'own' && k > 0 && hi - lo <= span*1.0001) {
@@ -409,9 +449,9 @@ function model() {
     const u2 = unitOf(y2l), u1 = unitOf(y1l) || 'unit', step2 = tstep || k*pst;
     sec = {min:smin, max:smin+span, step:niceStep(span/5), k, prop: how !== 'own', tstep, auto:auto2};
     note = how === 'own' ? `<b>Right axis:</b> ${mine ? 'your range' : 'its own scale'}, ${esc(fmt(smin, step2))} to ${esc(fmt(smin+span, step2))}${u2 ? ' '+esc(u2) : ''} in steps of ${esc(fmt(step2, step2))}${tstep ? '' : ', one per left-axis gridline'}. The two lines are not drawn to the same scale.${mode === 'own' ? '' : ' Choose <b>Own scale</b> to set the right axis range yourself.'}${lo < smin - 1e-9 || hi > smin + span + 1e-9 ? ' <span style="color:var(--err)">Some readings are outside this range and are cut off.</span>' : ''}`
-      : `<b>Right axis:</b> ${esc(fmt(k*pst, 1))} ${esc(u2 || 'units')} per ${esc(fmt(pst, pst))} ${esc(u1)} gridline${isFinite(k0) ? ` (${esc(ref2.h)} measured ${esc(fmtSig(k0*pst, k0*pst))}, rounded to the nearest ${k*pst >= 100 ? 'hundred' : 'round value'})` : `, from ${esc(ref2.h)}`}. ${how === 'overlay' ? 'A correct loop puts both lines close to one line.' : 'Straight, correct results run parallel.'}`;
+      : `<b>Right axis:</b> ${esc(fmt(k*pst, 1))} ${esc(u2 || 'units')} per ${esc(fmt(pst, pst))} ${esc(u1)} gridline${isFinite(k0) ? ` (${esc(ref2.h)} measured ${esc(fmtSig(k0*pst, k0*pst))}, rounded to the nearest ${k*pst >= 100 ? 'hundred' : 'round value'})` : `, from ${esc(ref2.h)}`}. ${how === 'overlay' ? 'A correct loop puts both lines close to one line.' : ser.some(s => s.curved) ? 'Correct results run parallel.' : 'Straight, correct results run parallel.'}`;
   }
-  return {p, t, xs, ser, s1, s2, xr, xl, y1l, y2l, pri:{min:pmin, max:pmax, step:pst}, sec, note, mA, pct};
+  return {p, t, xs, ser, s1, s2, xr, xl, y1l, y2l, pri:{min:pmin, max:pmax, step:pst}, sec, note, mA, pct, prof, autoP, mref};
 }
 
 /* reading checks: red = not a number, orange = one reading far off the straight line the others make (often a misread photo) */
@@ -424,17 +464,24 @@ function checks(t) {
   t.roles.forEach((role,c) => { if (role !== 'y1' && role !== 'y2') return;
     const pts = t.rows.map((r,i) => [xs[i], num(r[c]), i]).filter(([a,b]) => isFinite(a) && isFinite(b));
     if (pts.length < 4) return;
-    pts.forEach(([x,y,i], k) => { const o = pts.filter((_,j) => j !== k), f = fit(o.map(p => p[0]), o.map(p => p[1])); if (!f) return;
-      const ys = o.map(p => p[1]), span = Math.max(...ys) - Math.min(...ys), maxo = Math.max(...o.map(p => Math.abs(p[1] - (f.m*p[0] + f.b)))), d = Math.abs(y - (f.m*x + f.b));
-      if (span > 0 && d > 0.05*span && d > 5*maxo && !out[i+','+c]) out[i+','+c] = 'odd'; }); });
+    let worst = null;
+    pts.forEach(([x,y,i], k) => { if (out[i+','+c]) return; const o = pts.filter((_,j) => j !== k), ox = o.map(p => p[0]), oy = o.map(p => p[1]), span = Math.max(...oy) - Math.min(...oy);
+      if (!(span > 0)) return;
+      // shapes the other readings follow closely: straight, square law (DP across an orifice), square root, or (with 6+ readings) a smooth curve
+      const fits = shapes(ox, oy, o.length >= 5).map(f => ({f, r: Math.max(...o.map(p => Math.abs(p[1] - f(p[0])))), d: Math.abs(y - f(x))}))
+        .filter(m => isFinite(m.d) && m.r < 0.03*span);
+      // odd only when it is well off every shape the others follow; keep the clearest one per column
+      if (fits.length && fits.every(m => m.d > 0.05*span && m.d > 5*m.r)) { const sc = Math.min(...fits.map(m => m.d / Math.max(m.r, 0.002*span)));
+        if (!worst || sc > worst.sc) worst = {i, sc}; } });
+    if (worst) out[worst.i+','+c] = 'odd'; });
   return out;
 }
 function flagCells(t) {
   const ck = checks(t), bad = [], odd = [];
   document.querySelectorAll('#grid input[data-c]').forEach(el => { const k = ck[el.dataset.c]; el.classList.toggle('bad', k === 'bad'); el.classList.toggle('odd', k === 'odd');
-    el.title = k === 'bad' ? 'Not a number. Fix it, or clear it if there was no reading.' : k === 'odd' ? 'Off the line the other readings make. Check it against your sheet.' : ''; });
+    el.title = k === 'bad' ? 'Not a number. Fix it, or clear it if there was no reading.' : k === 'odd' ? 'Off the trend the other readings make. Check it against your sheet.' : ''; });
   Object.entries(ck).forEach(([k,v]) => { const [r,c] = k.split(',').map(Number); (v === 'bad' ? bad : odd).push(`row ${r+1} ${t.headers[c]}`); });
-  const msg = [bad.length ? `<b>Not a number:</b> ${esc(bad.join('; '))}.` : '', odd.length ? `<b>Check against your sheet</b> (off the line the other readings make): ${esc(odd.join('; '))}.` : ''].filter(Boolean).join(' ');
+  const msg = [bad.length ? `<b>Not a number:</b> ${esc(bad.join('; '))}.` : '', odd.length ? `<b>Check against your sheet</b> (off the trend the other readings make): ${esc(odd.join('; '))}.` : ''].filter(Boolean).join(' ');
   const n = $('chkNote'); if (n) n.innerHTML = msg;
   $('chkG').innerHTML = msg ? `${msg} <button class="link" data-go="res" style="padding:0;font-size:inherit">Go to the table</button>` : '';
   $('chkG').classList.toggle('hide', !msg || innerWidth >= 960);
@@ -517,7 +564,9 @@ function chart(M, W, H, exp) {
   o += `<defs><clipPath id="pc${exp ? 'x' : ''}"><rect x="${L - 8}" y="${top - 8}" width="${pw + 16}" height="${ph + 16}"/></clipPath></defs><g clip-path="url(#pc${exp ? 'x' : ''})">`;
   series.forEach(s => { const Y = s.ax === 'y1' ? Y1 : Y2, pts = M.xs.map((x,i) => [x, s.ys[i]]).filter(([a,b]) => isFinite(a) && isFinite(b)).sort((a,b) => a[0]-b[0]);
     if (!pts.length) return;
-    o += `<path d="M${pts.map(([a,b]) => `${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join('L')}" fill="none" stroke="${s.col}" stroke-width="${s.dash ? sw*0.8 : sw}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${sw*2.6} ${sw*2}" opacity=".85"` : ''}/>`;
+    const line = s.fn ? Array.from({length:81}, (_, j) => { const x = M.xr[0] + (M.xr[1] - M.xr[0]) * j/80; return [x, s.fn(x)]; }) : pts;
+    const scr = line.map(([a,b]) => [X(a), Y(b)]), d = (s.curved && S.smooth !== false && smoothPath(scr)) || `M${scr.map(([a,b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join('L')}`;
+    o += `<path d="${d}" fill="none" stroke="${s.col}" stroke-width="${s.dash ? sw*0.8 : sw}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="${sw*2.6} ${sw*2}" opacity=".85"` : ''}/>`;
     if (!s.dash) pts.forEach(([a,b]) => o += `<circle cx="${X(a).toFixed(1)}" cy="${Y(b).toFixed(1)}" r="${sw*1.35}" fill="#fff" stroke="${s.col}" stroke-width="${sw*0.75}"/>`); });
   return o + '</g></g>';
 }
@@ -531,12 +580,16 @@ function draw() {
   ph('pmin', M.pri.min); ph('pmax', M.pri.max); ph('pstep', M.pri.step);
   if (own) { const a = M.sec.auto; ph('smin', a.min); ph('smax', a.max); ph('sstep', a.step); }
   $('idealRow').classList.toggle('hide', !(M.mA && M.pct) || M.t.headers.some((hd,c) => M.t.roles[c] === 'y1' && /ideal/i.test(hd)));
-  if (!S.chosen) { $('scaleNote').innerHTML = 'Select your assessment, then add your readings.'; $('modeRow').classList.add('hide'); $('idealRow').classList.add('hide'); $('errWrap').innerHTML = ''; $('chkG').classList.add('hide'); return; }
+  if (!S.chosen) { $('scaleNote').innerHTML = 'Select your assessment, then add your readings.'; $('modeRow').classList.add('hide'); $('idealRow').classList.add('hide'); $('errWrap').innerHTML = ''; $('chkG').classList.add('hide'); $('profRow').classList.add('hide'); $('smoothRow').classList.add('hide'); return; }
   flagCells(M.t);
   $('scaleNote').innerHTML = M.note || (M.ser.length ? 'Set a column to <b>Right axis</b> on the Results tab to add a second scale.' : 'Add your readings on the Results tab to draw the graph.');
-  const ref = M.s1.find(s => !s.dash && /mA/i.test(s.h));
-  if (M.mA && M.pct && ref) { const e = M.xs.map((x,i) => isFinite(x) && isFinite(ref.ys[i]) ? [x, (ref.ys[i] - (4 + 0.16*x))/16*100] : null).filter(Boolean);
-    $('errWrap').innerHTML = e.length ? `<p class="meta"><b>${esc(ref.h)} error</b> (% of span, against the ideal 4–20 mA)</p><div class="errs">${e.map(([x,v]) => `<span class="${Math.abs(v) > 1 ? 'bad' : ''}">${esc(fmt(x,1))}%: ${v >= 0 ? '+' : ''}${v.toFixed(2)}</span>`).join('')}</div>` : ''; }
+  const ref = M.mref, idealOn = !$('idealRow').classList.contains('hide') && $('ideal').checked;
+  $('profRow').classList.toggle('hide', !(M.mA && M.pct && (ref || idealOn)));
+  document.querySelectorAll('#profSeg button').forEach(b => { const on = b.dataset.prof === M.prof; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  $('profNote').textContent = !S.prof && M.prof !== 'lin' ? `Your readings follow a ${M.prof === 'sq' ? 'square-law curve (like DP across an orifice)' : 'square-root curve'}, so the ideal line and the errors use that shape.` : '';
+  $('smoothRow').classList.toggle('hide', !M.ser.some(s => s.curved));
+  if (M.mA && M.pct && ref) { const e = M.xs.map((x,i) => isFinite(x) && isFinite(ref.ys[i]) ? [x, (ref.ys[i] - idealMA(x, M.prof))/16*100] : null).filter(Boolean);
+    $('errWrap').innerHTML = e.length ? `<p class="meta"><b>${esc(ref.h)} error</b> (% of span, against the ideal 4–20 mA${M.prof === 'lin' ? '' : ' ' + PROF[M.prof][0].toLowerCase() + ' curve'})</p><div class="errs">${e.map(([x,v]) => `<span class="${Math.abs(v) > 1 ? 'bad' : ''}">${esc(fmt(x,1))}%: ${v >= 0 ? '+' : ''}${v.toFixed(2)}</span>`).join('')}</div>` : ''; }
   else $('errWrap').innerHTML = '';
   save();
 }
@@ -604,7 +657,7 @@ function renderAll() {
   $('req').innerHTML = S.chosen ? `${esc(p.req)}${p.look ? `<small>${esc(p.look)}</small>` : ''}` : 'Choose the practical you are graphing. The table, axes and graph title are set up for it.';
   FIELDS.forEach(k => $(k).value = (S.f && S.f[k]) || '');
   $('xl').placeholder = p.x || 'X axis'; $('y1l').placeholder = p.y1 || 'Left axis'; $('y2l').placeholder = p.y2 || 'Right axis'; $('ctitle').placeholder = p.title || 'Graph title';
-  $('ideal').checked = S.ideal ?? p.ideal;
+  $('ideal').checked = S.ideal ?? p.ideal; $('smooth').checked = S.smooth !== false;
   renderCapture(); renderTable(); renderCtl(); renderBar(); updUndo(); draw();
 }
 function go(tab, dir) { const pn = tab === 'graph' ? $('paneGraph') : $('paneRes');
@@ -744,6 +797,7 @@ document.addEventListener('click', e => {
   if (b.dataset.t !== undefined) { S.ti = +b.dataset.t; renderTable(); draw(); return; }
   if (b.dataset.col !== undefined) return colMenu(+b.dataset.col);
   if (b.dataset.row !== undefined) return rowMenu(+b.dataset.row);
+  if (b.dataset.prof) { if (S.prof !== b.dataset.prof) { snap(); S.prof = b.dataset.prof; draw(); } return; }
   if (b.dataset.mode) { if (S.mode !== b.dataset.mode) { snap(); S.mode = b.dataset.mode; renderCtl(); draw(); } return; }
   const t = T();
   switch (b.id) {
@@ -806,6 +860,7 @@ $('squal').innerHTML = '<option value="">Choose your qualification</option>' + Q
 $('squal').addEventListener('change', draw);
 $('idSwap').onclick = () => { setIdMode(idMode === 'id' ? 'qual' : 'id'); (idMode === 'qual' ? $('squal') : $('sid')).focus(); };
 $('ideal').onchange = () => { snap(); S.ideal = $('ideal').checked; draw(); };
+$('smooth').onchange = () => { snap(); S.smooth = $('smooth').checked; draw(); };
 
 /* export */
 async function png() { const W = 1600, Hh = 1000, s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}">${chart(model(), W, Hh, true)}</svg>`;
@@ -854,7 +909,7 @@ function getFromPhone() {
         if (!j.ok) { msg.textContent = j.error === 'not_found' ? 'No graph with that code. Check it, or send again from your phone (codes last 20 minutes).' : 'Couldn’t get it just now. Try again.'; ok.disabled = false; return; }
         const d = JSON.parse(j.data), n = d && d.S;
         if (!n || !P.some(q => q.id === n.preset) || !Array.isArray(n.tables) || !n.tables.length || !n.tables.every(t => Array.isArray(t.headers) && Array.isArray(t.roles) && Array.isArray(t.rows))) throw new Error('bad');
-        snap(); S = {v:4, chosen:true, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, entered:true};
+        snap(); S = {v:4, chosen:true, preset:n.preset, tables:n.tables, ti:Math.min(+n.ti || 0, n.tables.length - 1), f:n.f || {}, mode:n.mode || 'parallel', ideal:n.ideal ?? null, prof:PROF[n.prof] ? n.prof : null, smooth:n.smooth !== false, entered:true};
         $('sname').value = String(d.name || '').slice(0, 80); $('sid').value = String(d.sid || '').slice(0, 30); $('squal').value = QUALS.some(q => q[0] === d.qual) ? d.qual : ''; setIdMode(d.idMode === 'qual' ? 'qual' : 'id');
         closeSheet(); renderAll(); toast('Graph received from your phone.', true);
       } catch(e) { msg.textContent = 'Couldn’t read that graph. Send it again from your phone.'; ok.disabled = false; } };
