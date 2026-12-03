@@ -102,6 +102,9 @@ th select.y2{color:var(--tl);border-color:#9fd0c8}
 th select.x{color:var(--navy);border-color:#9fb0d6}
 td input{text-align:right;font-variant-numeric:tabular-nums;width:100%;padding:8px 6px!important;border-color:transparent!important;background:transparent!important}
 td input:focus{border-color:var(--blue)!important;background:#fff!important}
+td input.bad{background:#fde0e0!important;color:#a31515}
+td input.odd{background:#fff1dc!important;box-shadow:inset 0 -3px #e8a33a}
+td input.bad:focus,td input.odd:focus{background:#fff!important}
 tr:last-child td{border-bottom:0}
 .hn{display:flex;align-items:flex-start;justify-content:space-between;gap:2px;width:100%;min-height:40px;border:0;background:none;padding:4px 2px 2px 4px;border-radius:7px;text-align:left;font-weight:700;font-size:13.5px;line-height:1.2;color:var(--ink);overflow-wrap:break-word;word-break:normal;hyphens:manual}
 th.nm{vertical-align:bottom;border-bottom:0;padding-bottom:0}
@@ -214,8 +217,17 @@ details.more{margin-top:12px;border-top:1px solid #edf0f5;padding-top:4px}
       <div class="crow" id="gTabsRow"><span class="lab">Table</span><div class="seg" id="gTabs"></div></div>
       <div class="crow" id="modeRow"><span class="lab">Right axis</span><div class="seg" id="modeSeg" role="radiogroup" aria-label="Right axis scale"><button data-mode="parallel" role="radio">Parallel</button><button data-mode="overlay" role="radio" title="Line 0% up with 4 mA">Overlay</button><button data-mode="own" role="radio">Own scale</button></div></div>
       </div>
+      <div id="ownRange" class="hide"><span class="lab" style="margin-top:0">Right axis range</span>
+        <div class="grid3">
+          <div><label for="smin">Right min</label><input id="smin" inputmode="decimal"></div>
+          <div><label for="smax">Right max</label><input id="smax" inputmode="decimal"></div>
+          <div><label for="sstep">Right step</label><input id="sstep" inputmode="decimal"></div>
+        </div>
+        <p class="hint" style="margin-bottom:8px">Leave a box empty to use the suggested value (shown in grey).</p>
+      </div>
       <label class="sw" id="idealRow"><input type="checkbox" id="ideal" role="switch"><span class="trk" aria-hidden="true"></span>Ideal 4–20 mA line</label>
       <p class="meta" id="scaleNote"></p>
+      <p class="meta hide" id="chkG" style="color:#a3520a"></p>
       <div id="errWrap"></div>
       <details class="more" id="more"><summary>Titles and axis ranges</summary>
         <label for="ctitle">Graph title</label>
@@ -273,10 +285,10 @@ const P = [
 ];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const num = v => { const m = String(v ?? '').replace(/,(?=\d{3}\b)/g,'').replace(',', '.').match(/-?\d*\.?\d+/); return m ? parseFloat(m[0]) : NaN; };
+const num = v => { const m = String(v ?? '').replace(/[−–]/g, '-').replace(/,(?=\d{3}\b)/g,'').replace(',', '.').match(/-?\d*\.?\d+/); return m ? parseFloat(m[0]) : NaN; };
 const coarse = matchMedia('(pointer:coarse)').matches;
 const ROLES = [['x','X axis'],['y1','Left'],['y2','Right'],['no','Hide']];
-const FIELDS = ['ctitle','xl','y1l','y2l','pmin','pmax','pstep'];
+const FIELDS = ['ctitle','xl','y1l','y2l','pmin','pmax','pstep','smin','smax','sstep'];
 const QUALS = [['UEE31225','Certificate III in Instrumentation and Control','UEE31225 Cert III'],
   ['UEE42220','Certificate IV in Instrumentation and Control','UEE42220 Cert IV'],
   ['UEE51020','Diploma of Instrumentation and Control Engineering','UEE51020 Diploma']];
@@ -385,12 +397,47 @@ function model() {
       for (let i = 0; i < 3; i++, e *= 10) [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8].forEach(m => cands.push(m * e));
       const s = cands.find(c => Math.floor(lo2 / c + 1e-9) * c + N * c >= hi - 1e-9) || cands[cands.length - 1];
       smin = Math.floor(lo2 / s + 1e-9) * s; span = N * s; k = s / pst; }
-    const u2 = unitOf(y2l), u1 = unitOf(y1l) || 'unit';
-    sec = {min:smin, max:smin+span, step:niceStep(span/5), k, prop: how !== 'own'};
-    note = how === 'own' ? `<b>Right axis:</b> its own scale, ${esc(fmt(smin, k*pst))} to ${esc(fmt(smin+span, k*pst))}${u2 ? ' '+esc(u2) : ''} in steps of ${esc(fmt(k*pst, k*pst))}, one per left-axis gridline. The two lines are not drawn to the same scale.`
+    // Own scale chosen: the student can set the right axis min, max and step themselves
+    let tstep = 0, mine = false; const auto2 = {min:smin, max:smin + span, step:k*pst};
+    if (how === 'own' && mode === 'own') { const a = uv('smin'), b = uv('smax'), c = uv('sstep');
+      if (a !== null || b !== null || c !== null) { mine = true;
+        let lo3 = a ?? smin, hi3 = b ?? smin + span; if (hi3 <= lo3) hi3 = lo3 + (span > 0 ? span : 1);
+        smin = lo3; span = hi3 - lo3; k = span / (pmax - pmin);
+        const N = Math.max(1, Math.round((pmax - pmin) / pst)), per = span / N;
+        if (c !== null && c > 0 && span / c <= 40) { if (Math.abs(c - per) > per * 1e-6) tstep = c; }   // a step that doesn't land on the gridlines gets its own ticks
+        else if (Math.abs(per - +per.toPrecision(2)) > Math.abs(per) * 1e-6) tstep = niceStep(span / N); } }
+    const u2 = unitOf(y2l), u1 = unitOf(y1l) || 'unit', step2 = tstep || k*pst;
+    sec = {min:smin, max:smin+span, step:niceStep(span/5), k, prop: how !== 'own', tstep, auto:auto2};
+    note = how === 'own' ? `<b>Right axis:</b> ${mine ? 'your range' : 'its own scale'}, ${esc(fmt(smin, step2))} to ${esc(fmt(smin+span, step2))}${u2 ? ' '+esc(u2) : ''} in steps of ${esc(fmt(step2, step2))}${tstep ? '' : ', one per left-axis gridline'}. The two lines are not drawn to the same scale.${mode === 'own' ? '' : ' Choose <b>Own scale</b> to set the right axis range yourself.'}${lo < smin - 1e-9 || hi > smin + span + 1e-9 ? ' <span style="color:var(--err)">Some readings are outside this range and are cut off.</span>' : ''}`
       : `<b>Right axis:</b> ${esc(fmt(k*pst, 1))} ${esc(u2 || 'units')} per ${esc(fmt(pst, pst))} ${esc(u1)} gridline${isFinite(k0) ? ` (${esc(ref2.h)} measured ${esc(fmtSig(k0*pst, k0*pst))}, rounded to the nearest ${k*pst >= 100 ? 'hundred' : 'round value'})` : `, from ${esc(ref2.h)}`}. ${how === 'overlay' ? 'A correct loop puts both lines close to one line.' : 'Straight, correct results run parallel.'}`;
   }
   return {p, t, xs, ser, s1, s2, xr, xl, y1l, y2l, pri:{min:pmin, max:pmax, step:pst}, sec, note, mA, pct};
+}
+
+/* reading checks: red = not a number, orange = one reading far off the straight line the others make (often a misread photo) */
+function checks(t) {
+  const out = {}, xi = t.roles.indexOf('x');
+  t.rows.forEach((r,i) => t.headers.forEach((_,c) => { const s = String(r[c] ?? '').trim();
+    if (s && (!isFinite(num(s)) || /[a-z]\d|\d[a-z]+\d/i.test(s) || /\d\.\d*\.\d/.test(s))) out[i+','+c] = 'bad'; }));
+  if (xi < 0) return out;
+  const xs = t.rows.map(r => num(r[xi]));
+  t.roles.forEach((role,c) => { if (role !== 'y1' && role !== 'y2') return;
+    const pts = t.rows.map((r,i) => [xs[i], num(r[c]), i]).filter(([a,b]) => isFinite(a) && isFinite(b));
+    if (pts.length < 4) return;
+    pts.forEach(([x,y,i], k) => { const o = pts.filter((_,j) => j !== k), f = fit(o.map(p => p[0]), o.map(p => p[1])); if (!f) return;
+      const ys = o.map(p => p[1]), span = Math.max(...ys) - Math.min(...ys), maxo = Math.max(...o.map(p => Math.abs(p[1] - (f.m*p[0] + f.b)))), d = Math.abs(y - (f.m*x + f.b));
+      if (span > 0 && d > 0.05*span && d > 5*maxo && !out[i+','+c]) out[i+','+c] = 'odd'; }); });
+  return out;
+}
+function flagCells(t) {
+  const ck = checks(t), bad = [], odd = [];
+  document.querySelectorAll('#grid input[data-c]').forEach(el => { const k = ck[el.dataset.c]; el.classList.toggle('bad', k === 'bad'); el.classList.toggle('odd', k === 'odd');
+    el.title = k === 'bad' ? 'Not a number. Fix it, or clear it if there was no reading.' : k === 'odd' ? 'Off the line the other readings make. Check it against your sheet.' : ''; });
+  Object.entries(ck).forEach(([k,v]) => { const [r,c] = k.split(',').map(Number); (v === 'bad' ? bad : odd).push(`row ${r+1} ${t.headers[c]}`); });
+  const msg = [bad.length ? `<b>Not a number:</b> ${esc(bad.join('; '))}.` : '', odd.length ? `<b>Check against your sheet</b> (off the line the other readings make): ${esc(odd.join('; '))}.` : ''].filter(Boolean).join(' ');
+  const n = $('chkNote'); if (n) n.innerHTML = msg;
+  $('chkG').innerHTML = msg ? `${msg} <button class="link" data-go="res" style="padding:0;font-size:inherit">Go to the table</button>` : '';
+  $('chkG').classList.toggle('hide', !msg || innerWidth >= 960);
 }
 
 /* chart */
@@ -445,8 +492,8 @@ function chart(M, W, H, exp) {
       r.forEach(it => { o += `<line x1="${x}" x2="${x + lf*2}" y1="${ly}" y2="${ly}" stroke="${it.col}" stroke-width="${exp ? 4 : 3}" stroke-linecap="round"${it.dash ? ` stroke-dasharray="${lf*0.5} ${lf*0.4}"` : ''}/>${it.dash ? '' : `<circle cx="${x + lf}" cy="${ly}" r="${lf*0.27}" fill="#fff" stroke="${it.col}" stroke-width="2"/>`}<text x="${x + lf*2.5}" y="${ly + lf*0.35}" font-size="${lf}" fill="${MUTE}">${esc(it.lab)}</text>`; x += it.w + lf * 2; }); });
   }
   const ticks = (a, b, st) => { const r = []; for (let v = Math.ceil(a/st - 1e-9)*st, i = 0; v <= b + 1e-9 && i < 60; v += st, i++) r.push(v); return r; };
-  const pt = ticks(M.pri.min, M.pri.max, M.pri.step), st2 = !twoAx ? [] : pt.map(v => M.sec.min + (v - M.pri.min) * M.sec.k);
-  const s2step = twoAx ? M.pri.step * M.sec.k : 1, f2 = v => twoAx && M.sec.prop ? fmtSig(v, s2step) : fmt(v, s2step);
+  const pt = ticks(M.pri.min, M.pri.max, M.pri.step), st2 = !twoAx ? [] : M.sec.tstep ? ticks(M.sec.min, M.sec.max, M.sec.tstep) : pt.map(v => M.sec.min + (v - M.pri.min) * M.sec.k);
+  const s2step = twoAx ? M.sec.tstep || M.pri.step * M.sec.k : 1, f2 = v => twoAx && M.sec.prop ? fmtSig(v, s2step) : fmt(v, s2step);
   const kf = fs * 0.86, wl = Math.max(...pt.map(v => tw(fmt(v, M.pri.step), kf))), wr = st2.length ? Math.max(...st2.map(v => tw(f2(v), kf))) : 0;
   const top = y + kf * 0.5, L = pad + fs * 1.1 + fs * 0.9 + wl + fs * 0.7, R = W - (twoAx ? pad + fs * 1.1 + fs * 0.9 + wr + fs * 0.9 : pad + fs * 0.6);
   const B = xT - fs * 1.05 - fs * 1.1 - kf * 1.6, pw = R - L, ph = B - top;
@@ -479,8 +526,13 @@ function draw() {
   const M = model(), W = svgEl.clientWidth, Hh = svgEl.clientHeight;
   if (W > 0) { svgEl.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svgEl.innerHTML = S.chosen ? chart(M, W, Hh, false) : `<rect width="${W}" height="${Hh}" fill="#fff"/><text x="${W/2}" y="${Hh/2}" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" fill="#98a2b3">Select your assessment to start</text>`; }
   $('modeRow').classList.toggle('hide', !(M.sec && M.s2.length));
+  const own = !!(S.chosen && M.sec && M.s2.length && S.mode === 'own'); $('ownRange').classList.toggle('hide', !own);
+  const ph = (id, v) => { $(id).placeholder = isFinite(v) ? String(+(+v).toPrecision(8)) : ''; };
+  ph('pmin', M.pri.min); ph('pmax', M.pri.max); ph('pstep', M.pri.step);
+  if (own) { const a = M.sec.auto; ph('smin', a.min); ph('smax', a.max); ph('sstep', a.step); }
   $('idealRow').classList.toggle('hide', !(M.mA && M.pct) || M.t.headers.some((hd,c) => M.t.roles[c] === 'y1' && /ideal/i.test(hd)));
-  if (!S.chosen) { $('scaleNote').innerHTML = 'Select your assessment, then add your readings.'; $('modeRow').classList.add('hide'); $('idealRow').classList.add('hide'); $('errWrap').innerHTML = ''; return; }
+  if (!S.chosen) { $('scaleNote').innerHTML = 'Select your assessment, then add your readings.'; $('modeRow').classList.add('hide'); $('idealRow').classList.add('hide'); $('errWrap').innerHTML = ''; $('chkG').classList.add('hide'); return; }
+  flagCells(M.t);
   $('scaleNote').innerHTML = M.note || (M.ser.length ? 'Set a column to <b>Right axis</b> on the Results tab to add a second scale.' : 'Add your readings on the Results tab to draw the graph.');
   const ref = M.s1.find(s => !s.dash && /mA/i.test(s.h));
   if (M.mA && M.pct && ref) { const e = M.xs.map((x,i) => isFinite(x) && isFinite(ref.ys[i]) ? [x, (ref.ys[i] - (4 + 0.16*x))/16*100] : null).filter(Boolean);
@@ -532,7 +584,8 @@ function renderTable() {
   <div class="scroll"><table id="grid" style="min-width:${36 + t.headers.length * 70}px"><colgroup><col style="width:36px">${t.headers.map(() => '<col>').join('')}</colgroup><thead><tr><th class="rn" rowspan="2" aria-label="Row"></th>${t.headers.map((h,c) => `<th class="nm"><button class="hn" data-col="${c}" title="Column options">${esc(h)}</button></th>`).join('')}</tr><tr class="rl">${t.headers.map((h,c) => `<th><select class="${t.roles[c]}" data-r="${c}" aria-label="${esc(h)} goes on">${ROLES.map(([v,l]) => `<option value="${v}"${t.roles[c]===v ? ' selected' : ''}>${l}</option>`).join('')}</select></th>`).join('')}</tr></thead>
   <tbody>${t.rows.map((r,i) => `<tr><td class="rn"><button data-row="${i}" aria-label="Row ${i+1} options" title="Row options">${i+1}</button></td>${t.headers.map((_,c) => `<td><input data-c="${i},${c}" inputmode="decimal" enterkeyhint="next" value="${esc(r[c] ?? '')}" aria-label="${esc(t.headers[c])}, row ${i+1}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <div class="acts"><button class="btn ghost small" id="addR">+ Row</button><button class="btn ghost small" id="addC">+ Column</button></div>
-  <p class="hint">Tap a row number or a column name to rename, insert, move or delete. Check every number against your sheet.${preset().id !== 'custom' && need(preset()).length < preset().cols.length ? ` Only the columns the graph needs are shown. A photo or pasted table can include the others (${esc(preset().cols.filter(c => c[1] === 'no').map(c => c[0]).join(', '))}); they’re read and left out.` : ' Set each column to X axis, Left axis, Right axis or Not plotted.'}</p>`;
+  <p class="hint">Tap a row number or a column name to rename, insert, move or delete. Check every number against your sheet.${preset().id !== 'custom' && need(preset()).length < preset().cols.length ? ` Only the columns the graph needs are shown. A photo or pasted table can include the others (${esc(preset().cols.filter(c => c[1] === 'no').map(c => c[0]).join(', '))}); they’re read and left out.` : ' Set each column to X axis, Left, Right or Hide.'}</p>
+  <p class="hint" id="chkNote" style="color:#a3520a"></p>`;
 }
 function renderCtl() {
   const m = S.mode || 'parallel';
@@ -556,7 +609,7 @@ function renderAll() {
 }
 function go(tab, dir) { const pn = tab === 'graph' ? $('paneGraph') : $('paneRes');
   if (dir) { pn.classList.remove('in-l', 'in-r'); void pn.offsetWidth; pn.classList.add(dir === 'left' ? 'in-l' : 'in-r'); pn.addEventListener('animationend', () => pn.classList.remove('in-l', 'in-r'), {once:true}); }
-  document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.go === tab)); renderBar(); window.scrollTo(0, 0); draw(); }
+  document.body.dataset.tab = tab; document.querySelectorAll('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.go === tab); b.setAttribute('aria-selected', b.dataset.go === tab); }); renderBar(); window.scrollTo(0, 0); draw(); }
 
 /* reading tables */
 function setStatus(t, err) { const bm = busy && document.getElementById('busyMsg'); if (bm && !err && t) { bm.textContent = t.replace(/^Reading your table…\s*/, '') || 'This usually takes a few seconds.'; return; } $('status').textContent = t; $('status').className = err ? 'err' : ''; }
@@ -698,7 +751,7 @@ document.addEventListener('click', e => {
     case 'pickBtn': case 'drop': return $('pickIn').click();
     case 'typeBtn': S.entered = true; renderCapture(); renderTable(); { const f = document.querySelector('td input[data-c="0,1"]'); if (f) f.focus(); } return;
     case 'addT': { snap(); const p = preset(), used = S.tables.map(x => x.name), nm = p.tabs.find(n => !used.includes(n)) || `Table ${S.tables.length+1}`;
-      S.tables.push({name:nm, headers:[...t.headers], roles:[...t.roles], rows:t.rows.map(r => [r[0], ...r.slice(1).map(()=> '')])}); S.ti = S.tables.length-1; renderTable(); draw(); return toast(`Added “${nm}”`, true); }
+      S.tables.push({name:nm, headers:[...t.headers], roles:[...t.roles], rows:t.rows.map(r => t.headers.map((_,c) => t.roles[c] === 'x' ? (r[c] ?? '') : ''))}); S.ti = S.tables.length-1; renderTable(); draw(); return toast(`Added “${nm}”`, true); }
     case 'tOpt': return tableMenu();
     case 'addR': snap(); t.rows.push(t.headers.map(() => '')); renderTable(); return draw();
     case 'addC': snap(); t.headers.push(`Col ${t.headers.length+1}`); t.roles.push('no'); t.rows.forEach(r => r.push('')); renderTable(); return draw();
@@ -720,6 +773,14 @@ document.addEventListener('paste', e => {
   if (img) { e.preventDefault(); return readImage(img.getAsFile()); }
   const html = cd.getData('text/html'), txt = cd.getData('text/plain');
   if (inCell && !/\t|\n/.test(txt)) return;
+  if (inCell && e.target.dataset.c) { // a block of numbers only (e.g. one column copied from Excel) fills down and across from this cell
+    const blk = txt.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l.split('\t').map(v => v.trim()));
+    if (blk.flat().some(v => v) && blk.flat().every(v => !v || isFinite(num(v)))) { e.preventDefault();
+      const t = T(), [r0, c0] = e.target.dataset.c.split(',').map(Number); let n = 0, cut = false; snap();
+      blk.forEach((row, i) => { while (t.rows.length <= r0 + i) t.rows.push(t.headers.map(() => ''));
+        row.forEach((v, j) => { if (c0 + j < t.headers.length) { t.rows[r0 + i][c0 + j] = v; n++; } else cut = true; }); });
+      renderTable(); draw(); const f = document.querySelector(`#grid input[data-c="${r0},${c0}"]`); if (f) f.focus();
+      return toast(`Pasted ${n} value${n === 1 ? '' : 's'}${cut ? ' (extra columns left out)' : ''}`, true); } }
   if (e.target.closest && e.target.closest('input') && !inCell) return;
   if (html && /<table/i.test(html)) { e.preventDefault(); return setTables(parseHTML(html)); }
   if (/\d/.test(txt) && /\n/.test(txt)) { e.preventDefault(); const t = parseText(txt); if (t[0]) t[0].name = T().name; setTables(t); }
@@ -731,11 +792,14 @@ area.addEventListener('input', e => { const d = e.target.dataset, t = T(); if (!
   if (d.c) { const [r,c] = d.c.split(',').map(Number); t.rows[r][c] = e.target.value; }
   if (d.h) t.headers[+d.h] = e.target.value;
   draw(); });
-area.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.c) { e.preventDefault(); const [r,c] = e.target.dataset.c.split(',').map(Number);
+area.addEventListener('keydown', e => {
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target.dataset.c) { const [r,c] = e.target.dataset.c.split(',').map(Number);
+    const n = document.querySelector(`#grid input[data-c="${r + (e.key === 'ArrowDown' ? 1 : -1)},${c}"]`); if (n) { e.preventDefault(); n.focus(); n.select(); } return; }
+  if (e.key === 'Enter' && e.target.dataset.c) { e.preventDefault(); const [r,c] = e.target.dataset.c.split(',').map(Number);
   const n = document.querySelector(`#grid input[data-c="${r+1},${c}"]`) || document.querySelector(`#grid input[data-c="0,${c+1}"]`); if (n) n.focus(); } });
 area.addEventListener('change', e => { const d = e.target.dataset; if (!d.r) return; snap(); const t = T();
   if (e.target.value === 'x') t.roles = t.roles.map(v => v === 'x' ? 'no' : v); t.roles[+d.r] = e.target.value; renderTable(); draw(); });
-$('preset').onchange = e => { const was = S.chosen; snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = was && keep.entered; shotURL = ''; renderAll(); if (was) toast('Assessment changed', true); };
+$('preset').onchange = e => { const was = S.chosen; snap(); const keep = {entered:S.entered}; S = fresh(e.target.value); S.entered = was && keep.entered; if (shotURL) URL.revokeObjectURL(shotURL); shotURL = ''; renderAll(); if (was) toast('Assessment changed', true); };
 FIELDS.forEach(k => { $(k).addEventListener('focus', () => pend = JSON.stringify(S)); $(k).addEventListener('input', () => { if (pend) { H.push(pend); F = []; pend = null; updUndo(); } S.f = S.f || {}; S.f[k] = $(k).value; draw(); }); });
 ['sname','sid'].forEach(k => $(k).addEventListener('input', draw));
 $('squal').innerHTML = '<option value="">Choose your qualification</option>' + QUALS.map(q => `<option value="${q[0]}">${esc(q[2])}</option>`).join('');
